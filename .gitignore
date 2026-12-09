@@ -1,0 +1,12 @@
+node_modules
+.output
+.vercel
+dist
+.env
+.env.*
+!.env.example
+npm-debug.log*
+pnpm-debug.log*
+
+.tanstack
+.nitro

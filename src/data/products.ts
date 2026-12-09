@@ -1,0 +1,39 @@
+import { colorOptions } from './color-photos'
+
+export type Product = {
+  id: string
+  title: string
+  category: string
+  description: string
+  image: string
+  basePrice: number
+  fixedPrice?: boolean
+  lengths?: number[]
+  closures?: string[]
+  colors?: string[]
+  featured?: boolean
+  badge?: string
+}
+
+const wigLengths = Array.from({ length: 16 }, (_, index) => 10 + index * 2)
+const closures = ['2x6', '5x5', '6x6', 'Full Frontal']
+const colors = colorOptions.map((color) => color.name)
+
+export const products: Product[] = [
+  { id: 'bone-straight', title: 'Bone Straight', category: 'Wigs', description: 'Glass-smooth lengths with a clean, polished finish.', image: '/images/bone-straight.png', basePrice: 120000, lengths: wigLengths, closures, colors, featured: true, badge: 'Best seller' },
+  { id: 'pixies-curl', title: 'Pixies Curl', category: 'Wigs', description: 'Soft defined curls with a playful, touchable shape.', image: '/images/pixies-curl.png', basePrice: 100000, lengths: wigLengths, closures, colors, featured: true },
+  { id: 'bouncy-hair', title: 'Bouncy Hair', category: 'Wigs', description: 'Full, flowing movement and a naturally bouncy finish.', image: '/images/bouncy-hair.png', basePrice: 100000, lengths: wigLengths, closures, colors, featured: true, badge: 'Loved' },
+  { id: 'yaki-kinky-straight', title: 'Yaki / Kinky Straight', category: 'Wigs', description: 'A softly textured straight look with beautiful body.', image: '/images/yaki-kinky.png', basePrice: 100000, lengths: wigLengths, closures, colors },
+  { id: 'burmese-curl', title: 'Burmese Curl', category: 'Wigs', description: 'Rich, glossy curls made for a statement moment.', image: '/images/burmese-curl.png', basePrice: 100000, lengths: wigLengths, closures, colors, featured: true },
+  { id: 'straight-hair', title: 'Straight Hair', category: 'Wigs', description: 'A versatile straight texture for easy everyday styling.', image: '/images/bone-straight.png', basePrice: 60000, lengths: wigLengths, closures, colors, badge: 'Image reference' },
+  { id: 'deep-wave', title: 'Deep Wave', category: 'Wigs', description: 'Deep, defined waves with a soft, full silhouette.', image: '/images/deep-wave.png', basePrice: 60000, lengths: wigLengths, closures, colors },
+  { id: 'full-frontal', title: 'Full Frontal', category: 'Frontals', description: 'A ready-to-wear updo from the QLH collection.', image: '/images/full-frontal-messy-bun.png', basePrice: 35000, fixedPrice: true, colors: ['Black', 'Other — confirm with vendor'], featured: true, badge: 'Fixed price' },
+  { id: 'messy-bun', title: 'Messy Bun', category: 'Wigs', description: 'An effortless bun style for an instantly finished look.', image: '/images/full-frontal-messy-bun.png', basePrice: 35000, fixedPrice: true, colors: ['Black', 'Other — confirm with vendor'], badge: 'Fixed price' },
+  { id: 'royal-satin-care', title: 'Royal Satin Care Set', category: 'Accessories', description: 'A satin set to help care for your hair overnight.', image: '/images/royal-satin-care.png', basePrice: 15000, fixedPrice: true, colors: ['Black', 'Other — confirm with vendor'], badge: 'Care essential' },
+]
+
+export const featuredProducts = products.filter((product) => product.featured)
+
+export function getProduct(id: string) {
+  return products.find((product) => product.id === id)
+}
