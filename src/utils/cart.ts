@@ -1,5 +1,5 @@
 import type { Product } from '@/data/products'
-import { unitPrice } from './pricing'
+import { unitPrice, type ProductPricingRecord } from './pricing'
 
 export type CartLine = { key: string; productId: string; title: string; image: string; length?: number; closure?: string; color?: string; quantity: number; unitPrice: number }
 const CART_KEY = 'qlh-cart-v1'
@@ -13,9 +13,9 @@ export function writeCart(lines: CartLine[]) {
   if (typeof window !== 'undefined') localStorage.setItem(CART_KEY, JSON.stringify(lines))
 }
 
-export function cartLine(product: Product, length: number, closure: string, color: string): CartLine {
+export function cartLine(product: Product, length: number, closure: string, color: string, override?: ProductPricingRecord): CartLine {
   const key = [product.id, length, closure, color].join(':')
-  return { key, productId: product.id, title: product.title, image: product.image, length: product.fixedPrice ? undefined : length, closure: product.fixedPrice ? undefined : closure, color, quantity: 1, unitPrice: unitPrice(product, length, closure) }
+  return { key, productId: product.id, title: product.title, image: product.image, length: product.fixedPrice ? undefined : length, closure: product.fixedPrice ? undefined : closure, color, quantity: 1, unitPrice: unitPrice(product, length, closure, color, override) }
 }
 
 export const cartSubtotal = (lines: CartLine[]) => lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)

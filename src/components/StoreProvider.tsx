@@ -1,6 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { getProduct } from '@/data/products'
 import type { CartLine } from '@/utils/cart'
 import { readCart, writeCart } from '@/utils/cart'
+import { unitPrice, type ProductPricingRecord } from '@/utils/pricing'
+import { getStorefrontProductPricing } from '@/utils/product-pricing.functions'
 
 type StoreContextValue = {
   lines: CartLine[]
@@ -11,14 +14,46 @@ type StoreContextValue = {
   openCart: () => void
   cartOpen: boolean
   setCartOpen: (open: boolean) => void
+  pricingOverrides: Record<string, ProductPricingRecord>
+  refreshPricing: () => Promise<void>
 }
 const StoreContext = createContext<StoreContextValue | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([])
   const [cartOpen, setCartOpen] = useState(false)
-  useEffect(() => setLines(readCart()), [])
-  useEffect(() => writeCart(lines), [lines])
+  const [cartReady, setCartReady] = useState(false)
+  const [pricingReady, setPricingReady] = useState(false)
+  const [pricingOverrides, setPricingOverrides] = useState<Record<string, ProductPricingRecord>>({})
+  useEffect(() => { setLines(readCart()); setCartReady(true) }, [])
+  useEffect(() => { if (cartReady) writeCart(lines) }, [cartReady, lines])
+
+  const refreshPricing = useCallback(async () => {
+    try {
+      const rows = await getStorefrontProductPricing()
+      setPricingOverrides(Object.fromEntries(rows.map((row) => [row.productId, row])))
+    } catch {
+      // Keep the local catalog prices available if the pricing service is offline.
+    } finally {
+      setPricingReady(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshPricing()
+    const onFocus = () => { void refreshPricing() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refreshPricing])
+
+  useEffect(() => {
+    if (!cartReady || !pricingReady) return
+    setLines((current) => current.map((line) => {
+      const product = getProduct(line.productId)
+      if (!product) return line
+      return { ...line, title: product.title, image: product.image, unitPrice: unitPrice(product, line.length ?? 10, line.closure ?? '2x6', line.color ?? '', pricingOverrides[line.productId]) }
+    }))
+  }, [cartReady, pricingReady, pricingOverrides])
 
   const value = useMemo<StoreContextValue>(() => ({
     lines,
@@ -34,7 +69,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     openCart: () => setCartOpen(true),
     cartOpen,
     setCartOpen,
-  }), [lines, cartOpen])
+    pricingOverrides,
+    refreshPricing,
+  }), [lines, cartOpen, pricingOverrides, refreshPricing])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

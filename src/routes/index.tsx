@@ -24,7 +24,7 @@ const hairSlugToProductId: Record<string, string> = {
   'messy-bun': 'messy-bun',
   'royal-satin-care-set': 'royal-satin-care',
 }
-const availableLengths = Array.from({ length: 16 }, (_, index) => 10 + index * 2)
+const availableLengths = Array.from({ length: 36 }, (_, index) => 5 + index)
 
 type HomeSearch = { hair?: string; length?: number; closure?: string }
 

@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { getProduct } from '@/data/products'
 import { closureFees, unitPrice } from './pricing'
+import { verifyAdminPin } from './admin-auth.server'
+import { getPublicProductPricing } from './product-pricing.server'
 
 export type OrderStatus = 'Awaiting Payment Verification' | 'Payment Confirmed' | 'Dispatched' | 'Delivered'
 export type CustomerDetails = { name: string; phone: string; email: string; location: string }
@@ -50,7 +52,9 @@ async function insertOrder(input: OrderInput, paymentStatus: 'pending' | 'paid',
   return ref
 }
 
-function normalizeOrder(input: OrderInput): OrderInput {
+async function normalizeOrder(input: OrderInput): Promise<OrderInput> {
+  const pricing = await getPublicProductPricing()
+  const pricingById = new Map(pricing.map((row) => [row.productId, row]))
   const items = input.items.map((line) => {
     const product = getProduct(line.productId)
     if (!product) throw new Error('A product in this order is no longer available.')
@@ -58,13 +62,15 @@ function normalizeOrder(input: OrderInput): OrderInput {
     const length = product.fixedPrice ? 10 : Number(line.length)
     const closure = product.fixedPrice ? '2x6' : String(line.closure ?? '')
     const color = String(line.color ?? '')
+    const override = pricingById.get(product.id)
     if (!product.fixedPrice && (!product.lengths?.includes(length) || !Object.prototype.hasOwnProperty.call(closureFees, closure))) throw new Error('Choose a valid length and closure for each wig.')
-    if (product.colors && !product.colors.includes(color)) throw new Error('Choose a valid color for each item.')
+    const availableColors = override?.isHair ? override.colors.filter((option) => option.enabled).map((option) => option.name) : product.colors
+    if (availableColors && !availableColors.includes(color)) throw new Error('Choose a currently available color for each item.')
     return {
       productId: product.id,
       title: product.title,
       quantity: line.quantity,
-      unitPrice: unitPrice(product, length, closure),
+      unitPrice: unitPrice(product, length, closure, color, override),
       ...(product.fixedPrice ? {} : { length, closure }),
       color,
     }
@@ -75,13 +81,13 @@ function normalizeOrder(input: OrderInput): OrderInput {
 }
 
 export async function saveManualOrder(input: OrderInput) {
-  const safeInput = normalizeOrder(input)
+  const safeInput = await normalizeOrder(input)
   // TODO: add Resend admin notifications after the custom domain is verified.
   return { ref: await insertOrder(safeInput, 'pending'), status: 'Awaiting Payment Verification' as const }
 }
 
 export async function initializePaystackOrder(input: OrderInput) {
-  const safeInput = normalizeOrder(input)
+  const safeInput = await normalizeOrder(input)
   const secret = process.env.PAYSTACK_SECRET_KEY
   if (!secret) throw new Error('Paystack server initialization is not configured yet.')
   const ref = makeReference()
@@ -146,16 +152,8 @@ export async function getTrackedOrder(reference: string) {
   return rows[0] ?? null
 }
 
-function requirePin(pin: string) {
-  const expected = process.env.ADMIN_PIN
-  if (!expected) throw new Error('Admin access is not configured. Set ADMIN_PIN on the server.')
-  if (!pin || pin !== expected) throw new Error('Incorrect admin PIN.')
-}
-
-export function verifyAdminPin(pin: string) { requirePin(pin) }
-
 export async function listOrders(pin: string) {
-  requirePin(pin)
+  verifyAdminPin(pin)
   const { url } = getConfig()
   const response = await fetch(`${url}/rest/v1/orders?select=*&order=created_at.desc&limit=250`, { headers: headers() })
   if (!response.ok) throw new Error('Could not load orders.')
@@ -172,7 +170,7 @@ export async function listOrders(pin: string) {
 }
 
 export async function updateOrder(pin: string, reference: string, status: OrderStatus, waybillNote: string) {
-  requirePin(pin)
+  verifyAdminPin(pin)
   if (!orderStatuses.includes(status)) throw new Error('Invalid order status.')
   const { url } = getConfig()
   const response = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {

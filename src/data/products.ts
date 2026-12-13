@@ -15,7 +15,7 @@ export type Product = {
   badge?: string
 }
 
-const wigLengths = Array.from({ length: 16 }, (_, index) => 10 + index * 2)
+const wigLengths = Array.from({ length: 36 }, (_, index) => 5 + index)
 const closures = ['2x6', '5x5', '6x6', 'Full Frontal']
 const colors = colorOptions.map((color) => color.name)
 

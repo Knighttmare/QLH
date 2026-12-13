@@ -7,10 +7,10 @@ import {
   saveManualOrder,
   storeReceipt,
   updateOrder,
-  verifyAdminPin,
   type OrderInput,
   type OrderStatus,
 } from './orders.server'
+import { verifyAdminPin } from './admin-auth.server'
 
 function validateOrder(value: OrderInput) {
   if (!value || !value.customer?.name?.trim() || !value.customer.phone?.trim() || !value.customer.email?.includes('@') || !value.customer.location?.trim()) throw new Error('Complete all customer details before continuing.')

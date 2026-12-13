@@ -13,21 +13,28 @@ type Props = { product: Product; initialLength?: number; initialClosure?: string
 export function ProductCard({ product, initialLength, initialClosure, autoScroll = false }: Props) {
   const [length, setLength] = useState(initialLength ?? 20)
   const [closure, setClosure] = useState(initialClosure ?? '5x5')
-  const [color, setColor] = useState('Black')
+  const [color, setColor] = useState(product.colors?.[0] ?? 'Black')
   const [displayImage, setDisplayImage] = useState(product.image)
   const [tryOn, setTryOn] = useState(false)
-  const { addLine, setCartOpen } = useStore()
+  const { addLine, setCartOpen, pricingOverrides } = useStore()
   const cardRef = useRef<HTMLElement>(null)
-  const price = unitPrice(product, length, closure)
+  const override = pricingOverrides[product.id]
+  const availableColors = override?.isHair ? override.colors.filter((option) => option.enabled).map((option) => option.name) : (product.colors ?? [])
+  const price = unitPrice(product, length, closure, color, override)
   const selectedColor = colorOptions.find((item) => item.name === color)
 
   useEffect(() => { let active = true; void productPhoto(product.image, color).then((source) => { if (active) setDisplayImage(source) }); return () => { active = false } }, [product.image, color])
   useEffect(() => { if (initialLength !== undefined) setLength(initialLength) }, [initialLength])
   useEffect(() => { if (initialClosure !== undefined) setClosure(initialClosure) }, [initialClosure])
   useEffect(() => { if (autoScroll) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [autoScroll])
+  useEffect(() => {
+    if (availableColors.length && !availableColors.includes(color)) setColor(availableColors[0])
+    else if (!availableColors.length && color) setColor('')
+  }, [availableColors.join('|'), color])
 
   function addToBag() {
-    addLine(cartLine(product, length, closure, color))
+    if (!color) { toast.error('This product has no available colors right now.'); return }
+    addLine(cartLine(product, length, closure, color, override))
     setCartOpen(true)
     toast.success(`${product.title} added to your bag`)
   }
@@ -47,11 +54,11 @@ export function ProductCard({ product, initialLength, initialClosure, autoScroll
       {!product.fixedPrice && <div className="product-options">
         <label>Length<select value={length} onChange={(event) => setLength(Number(event.target.value))}>{product.lengths?.map((value) => <option key={value} value={value}>{value} inches</option>)}</select></label>
         <label>Closure<select value={closure} onChange={(event) => setClosure(event.target.value)}>{product.closures?.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-        <label className="color-select-label">Color<select value={color} onChange={(event) => setColor(event.target.value)}>{product.colors?.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label className="color-select-label">Color<select value={color} onChange={(event) => setColor(event.target.value)}>{availableColors.length ? availableColors.map((value) => <option key={value} value={value}>{value}</option>) : <option value="">Unavailable</option>}</select></label>
       </div>}
-      {product.fixedPrice && <div className="product-options fixed-color"><label>Color<select value={color} onChange={(event) => setColor(event.target.value)}>{product.colors?.map((value) => <option key={value} value={value}>{value}</option>)}</select></label><span>Vendor confirms other shades</span></div>}
+      {product.fixedPrice && <div className="product-options fixed-color"><label>Color<select value={color} onChange={(event) => setColor(event.target.value)}>{availableColors.length ? availableColors.map((value) => <option key={value} value={value}>{value}</option>) : <option value="">Unavailable</option>}</select></label><span>Vendor confirms other shades</span></div>}
       {!product.fixedPrice && <p className="color-confirm">Selected shade: <i style={{ background: selectedColor?.tint }} /> {color}. Final shade is confirmed with the vendor.</p>}
-      <div className="product-buy-row"><div className="product-price"><small>ITEM PRICE</small><strong>{formatNaira(price)}</strong></div><button className="add-button" onClick={addToBag}><ShoppingBag size={16} /><span>Add to bag</span><ArrowUpRight size={15} /></button></div>
+      <div className="product-buy-row"><div className="product-price"><small>ITEM PRICE</small><strong>{formatNaira(price)}</strong></div><button className="add-button" onClick={addToBag} disabled={!availableColors.length}><ShoppingBag size={16} /><span>Add to bag</span><ArrowUpRight size={15} /></button></div>
       {tryOn && <TryOnModal product={product} length={length} color={color} onClose={() => setTryOn(false)} />}
     </div>
   </article>

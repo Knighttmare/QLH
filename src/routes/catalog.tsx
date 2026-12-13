@@ -6,6 +6,8 @@ import { categories } from '@/data/collections'
 import { products } from '@/data/products'
 import { searchProducts } from '@/utils/catalog-search'
 import { ProductCard } from '@/components/ProductCard'
+import { useStore } from '@/components/StoreProvider'
+import { unitPrice } from '@/utils/pricing'
 
 type SearchParams = { q?: string; category?: string }
 export const Route = createFileRoute('/catalog')({
@@ -17,13 +19,15 @@ function CatalogPage() {
   const { q = '', category = 'All' } = Route.useSearch()
   const navigate = useNavigate({ from: '/catalog' })
   const [sort, setSort] = useState('featured')
+  const { pricingOverrides } = useStore()
   const results = useMemo(() => {
     const found = searchProducts(products, q, category)
-    if (sort === 'price-low') return [...found].sort((a, b) => a.basePrice - b.basePrice)
-    if (sort === 'price-high') return [...found].sort((a, b) => b.basePrice - a.basePrice)
+    const startingPrice = (product: (typeof products)[number]) => unitPrice(product, 10, '2x6', product.colors?.[0] ?? '', pricingOverrides[product.id])
+    if (sort === 'price-low') return [...found].sort((a, b) => startingPrice(a) - startingPrice(b))
+    if (sort === 'price-high') return [...found].sort((a, b) => startingPrice(b) - startingPrice(a))
     if (sort === 'name') return [...found].sort((a, b) => a.title.localeCompare(b.title))
     return found
-  }, [q, category, sort])
+  }, [q, category, sort, pricingOverrides])
   return <>
     <section className="catalog-hero"><div><span className="eyebrow light">Made for your crown</span><h1>The collection<span>.</span></h1><p>Find the texture, length and finish that feels most like you.</p></div><div className="catalog-mark">QLH<br /><span>01 — HAIR & CARE</span></div></section>
     <section className="catalog-wrap">
