@@ -64,6 +64,22 @@ Run `supabase/schema.sql` in the Supabase SQL Editor once (or rerun it safely af
 
 Receipts are limited to 10 MB. The file is uploaded directly from the browser to Supabase Storage after the server creates a signed URL, so receipt bytes do not pass through a Vercel Function request body. If an upload reports a bucket or access error, confirm the bucket ID is exactly `payment-receipts`, it is private, its size limit is at least 10 MB, and its allowed MIME types include JPG/JPEG, PNG, WebP, and PDF.
 
+## Paystack checkout
+
+Set these variables in Vercel under **Project Settings → Environment Variables** for each deployment environment you use, then redeploy:
+
+| Variable | Visibility | Purpose |
+| --- | --- | --- |
+| `VITE_PAYSTACK_PUBLIC_KEY` | Public; included in the browser bundle | Paystack public key used by the inline checkout. Use the key that matches the environment (`pk_test_…` for test mode or `pk_live_…` for live mode). |
+| `PAYSTACK_SECRET_KEY` | Server-only; never prefix with `VITE_` | Required to initialize transactions, verify their status and amount, and support the legacy webhook signature. Use the matching secret key (`sk_test_…` or `sk_live_…`). |
+| `PAYSTACK_WEBHOOK_SECRET` | Server-only | Optional separate secret for timestamped Paystack webhook signatures. If unset, the webhook handler checks the legacy signature using `PAYSTACK_SECRET_KEY`. |
+
+The client reads only `VITE_PAYSTACK_PUBLIC_KEY`. The server reads `PAYSTACK_SECRET_KEY` in `src/utils/orders.server.ts` for transaction initialization and verification and in the webhook route. The server-only module boundary keeps the secret out of client assets; do not copy the secret into `VITE_*` variables, frontend source, or committed files. `.env.local` is ignored by Git.
+
+Checkout creates a pending QLH order on the server before opening Paystack. Payment verification is server-side and checks the NGN amount against the saved order before marking it confirmed. After verification, the existing flow opens WhatsApp with the QLH order reference. OPay still uploads a receipt to the private Supabase bucket, saves the order, and opens the WhatsApp confirmation flow.
+
+If using Paystack webhooks, configure the endpoint as `https://<your-store-domain>/api/paystack-webhook`. The handler accepts the timestamped signature when `PAYSTACK_WEBHOOK_SECRET` is set and falls back to the legacy HMAC signature otherwise.
+
 ### Product pricing manager
 
 In Supabase SQL Editor, run the new table statement from `supabase/schema.sql`:
