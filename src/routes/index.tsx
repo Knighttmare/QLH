@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowUpRight, Sparkles } from 'lucide-react'
-import { featuredProducts, products } from '@/data/products'
+import { products as fallbackProducts } from '@/data/products'
 import { siteMedia } from '@/data/site-media'
 import { ProductCard } from '@/components/ProductCard'
 import { CollectionNav } from '@/components/CollectionNav'
 import { TrackLookup } from '@/components/TrackLookup'
 import { seoHead, updateDocumentMetadata } from '@/utils/seo'
 import { useEffect } from 'react'
+import { useStore } from '@/components/StoreProvider'
 
 const closureLabels: Record<string, string> = {
   '2x6': '2x6',
@@ -46,8 +47,10 @@ export const Route = createFileRoute('/')({
 
 function HomePage() {
   const { hair, length, closure } = Route.useSearch()
-  const linkedProduct = hair ? products.find((product) => product.id === hairSlugToProductId[hair]) : undefined
-  const displayedProducts = linkedProduct ? [linkedProduct] : featuredProducts.slice(0, 4)
+  const { products } = useStore()
+  const catalog = products.length ? products : fallbackProducts
+  const linkedProduct = hair ? catalog.find((product) => product.id === hairSlugToProductId[hair]) : undefined
+  const displayedProducts = linkedProduct ? [linkedProduct] : catalog.filter((product) => product.featured).slice(0, 4)
 
   useEffect(() => {
     if (linkedProduct) updateDocumentMetadata(`${linkedProduct.title} | Qween’s Luxe House`, `Explore ${linkedProduct.title} at Qween’s Luxe House. Select your length, closure, color, and see your item price.`)

@@ -37,6 +37,35 @@ alter table public.product_pricing enable row level security;
 revoke all on public.product_pricing from anon, authenticated;
 grant select, insert, update, delete on public.product_pricing to service_role;
 
+-- Store-owner managed catalog overrides. product JSON contains each product's
+-- description/category/stock/options and per-color image URL mapping.
+create table if not exists public.product_catalog (
+  product_id text primary key check (product_id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  product jsonb not null check (jsonb_typeof(product) = 'object'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.product_catalog enable row level security;
+revoke all on public.product_catalog from public, anon, authenticated;
+grant select on public.product_catalog to anon, authenticated;
+grant select, insert, update, delete on public.product_catalog to service_role;
+drop policy if exists "Public can read storefront catalog" on public.product_catalog;
+create policy "Public can read storefront catalog" on public.product_catalog
+  for select to anon, authenticated using (true);
+
+-- Public read-only product photos; all uploads are proxied through a
+-- server-authenticated ADMIN_PIN + service-role endpoint.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('qlh-product-images', 'qlh-product-images', true, 153600, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update set public = true, file_size_limit = 153600,
+  allowed_mime_types = array['image/webp', 'image/jpeg', 'image/png'];
+
+drop policy if exists "Public can view QLH product images" on storage.objects;
+create policy "Public can view QLH product images" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'qlh-product-images');
+
 -- Persisted, per-client admin PIN throttling works across serverless instances.
 -- The application stores only an HMAC of the client IP, never the raw address.
 create table if not exists public.admin_pin_rate_limits (

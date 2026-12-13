@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { getProduct } from '@/data/products'
 import { closureFees, unitPrice } from './pricing'
 import { verifyAdminPin } from './admin-auth.server'
 import { sanitizeCustomerDetails } from './checkout-input'
-import { getPublicProductPricing } from './product-pricing.server'
+import { getPublicCatalogProducts, getPublicProductPricing } from './product-pricing.server'
 import { fetchSupabase, getSupabaseServerConfig, supabaseAuthHeaders, supabaseResponseError } from './supabase.server'
 
 export type OrderStatus = 'Awaiting Payment Verification' | 'Payment Confirmed' | 'Dispatched' | 'Delivered'
@@ -14,6 +13,23 @@ export type OrderInput = {
   total: number
   paymentMethod: 'Paystack' | 'OPay bank transfer'
   receiptPath?: string
+}
+
+type AdminOrderRow = {
+  id: string
+  ref: string
+  customer: CustomerDetails
+  items: OrderInput['items']
+  total: number
+  payment_method: string
+  payment_status: 'pending' | 'paid'
+  status: OrderStatus
+  receipt_path?: string | null
+  waybill_note: string
+  created_at: string
+  updated_at: string
+  receipt_url?: string
+  receipt_error?: string
 }
 
 const orderStatuses: OrderStatus[] = ['Awaiting Payment Verification', 'Payment Confirmed', 'Dispatched', 'Delivered']
@@ -57,16 +73,20 @@ async function normalizeOrder(input: OrderInput): Promise<OrderInput> {
   if (input.paymentMethod !== 'Paystack' && input.paymentMethod !== 'OPay bank transfer') throw new Error('Choose a supported payment method.')
   if (input.receiptPath !== undefined && !/^receipts\/\d+-[a-f0-9]{16}\.(?:jpg|png|webp|pdf)$/.test(input.receiptPath)) throw new Error('The receipt upload reference is invalid. Upload your receipt again.')
   const pricing = await getPublicProductPricing()
+  const catalog = await getPublicCatalogProducts()
+  const catalogById = new Map(catalog.map((product) => [product.id, product]))
   const pricingById = new Map(pricing.map((row) => [row.productId, row]))
   const items = input.items.map((line) => {
-    const product = getProduct(line.productId)
+    const product = catalogById.get(line.productId)
     if (!product) throw new Error('A product in this order is no longer available.')
+    if (product.inStock === false) throw new Error(`${product.title} is currently sold out.`)
     if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 20) throw new Error('Invalid item quantity.')
-    const length = product.fixedPrice ? 10 : Number(line.length)
-    const closure = product.fixedPrice ? '2x6' : String(line.closure ?? '')
+    const configurableHair = (product.isHair ?? product.category !== 'Accessories') && !product.fixedPrice
+    const length = configurableHair ? Number(line.length) : 10
+    const closure = configurableHair ? String(line.closure ?? '') : '2x6'
     const color = String(line.color ?? '')
     const override = pricingById.get(product.id)
-    if (!product.fixedPrice && (!product.lengths?.includes(length) || !Object.prototype.hasOwnProperty.call(closureFees, closure))) throw new Error('Choose a valid length and closure for each wig.')
+    if (configurableHair && (!product.lengths?.includes(length) || !product.closures?.includes(closure) || !Object.prototype.hasOwnProperty.call(closureFees, closure))) throw new Error('Choose a valid length and closure for each wig.')
     const availableColors = override?.isHair ? override.colors.filter((option) => option.enabled).map((option) => option.name) : product.colors
     if (availableColors && !availableColors.includes(color)) throw new Error('Choose a currently available color for each item.')
     return {
@@ -74,7 +94,7 @@ async function normalizeOrder(input: OrderInput): Promise<OrderInput> {
       title: product.title,
       quantity: line.quantity,
       unitPrice: unitPrice(product, length, closure, color, override),
-      ...(product.fixedPrice ? {} : { length, closure }),
+      ...(configurableHair ? { length, closure } : {}),
       color,
     }
   })
@@ -163,7 +183,7 @@ export async function listOrders(pin: string) {
   const { url } = getConfig()
   const response = await fetchSupabase(`${url}/rest/v1/orders?select=*&order=created_at.desc&limit=250`, { headers: headers() }, 'loading admin orders')
   if (!response.ok) throw await supabaseResponseError(response, 'Could not load orders')
-  const rows = await response.json() as Array<Record<string, unknown> & { receipt_path?: string | null }>
+  const rows = await response.json() as AdminOrderRow[]
   return Promise.all(rows.map(async (row) => {
     if (!row.receipt_path) return row
     const signed = await fetchSupabase(`${url}/storage/v1/object/sign/payment-receipts/${String(row.receipt_path).split('/').map(encodeURIComponent).join('/')}`, {
@@ -181,11 +201,13 @@ export async function updateOrder(pin: string, reference: string, status: OrderS
   await verifyAdminPin(pin)
   if (typeof reference !== 'string' || !/^QLH-[A-Z0-9]{8}$/.test(reference)) throw new Error('The QLH order reference is invalid.')
   if (!orderStatuses.includes(status)) throw new Error('Invalid order status.')
+  if (typeof waybillNote !== 'string') throw new Error('Enter a valid waybill or delivery note.')
+  const safeWaybillNote = waybillNote.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400)
   const { url } = getConfig()
   const response = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
     method: 'PATCH',
     headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-    body: JSON.stringify({ status, ...(status === 'Payment Confirmed' ? { payment_status: 'paid' } : {}), waybill_note: waybillNote.slice(0, 400), updated_at: new Date().toISOString() }),
+    body: JSON.stringify({ status, ...(status === 'Payment Confirmed' ? { payment_status: 'paid' } : {}), waybill_note: safeWaybillNote, updated_at: new Date().toISOString() }),
   }, 'updating an admin order')
   if (!response.ok) throw await supabaseResponseError(response, 'Could not update this order')
   return { success: true }

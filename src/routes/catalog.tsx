@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Search, SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import { categories } from '@/data/collections'
-import { products } from '@/data/products'
+import { products as fallbackProducts } from '@/data/products'
 import { searchProducts } from '@/utils/catalog-search'
 import { ProductCard } from '@/components/ProductCard'
 import { useStore } from '@/components/StoreProvider'
@@ -22,14 +22,14 @@ function CatalogPage() {
   const { q = '', category = 'All' } = Route.useSearch()
   const navigate = useNavigate({ from: '/catalog' })
   const [sort, setSort] = useState('featured')
-  const { pricingOverrides } = useStore()
+  const { pricingOverrides, products } = useStore()
   useEffect(() => {
     const title = category === 'All' ? 'Shop Wigs, Hair & Care | Qween’s Luxe House' : `${category} Collection | Qween’s Luxe House`
     const description = category === 'All' ? 'Browse Qween’s Luxe House wigs, hair textures, colors, closures, and satin care. Filter the collection and customize your look.' : `Explore the Qween’s Luxe House ${category.toLowerCase()} collection. Compare styles, colors, and prices, and find your next look.`
     updateDocumentMetadata(title, description)
   }, [category])
   const results = useMemo(() => {
-    const found = searchProducts(products, q, category)
+    const found = searchProducts(products.length ? products : fallbackProducts, q, category)
     const startingPrice = (product: (typeof products)[number]) => unitPrice(product, 10, '2x6', product.colors?.[0] ?? '', pricingOverrides[product.id])
     if (sort === 'price-low') return [...found].sort((a, b) => startingPrice(a) - startingPrice(b))
     if (sort === 'price-high') return [...found].sort((a, b) => startingPrice(b) - startingPrice(a))

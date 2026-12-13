@@ -1,4 +1,4 @@
-import { products, getProduct } from '@/data/products'
+import { products as defaultProducts, getProduct as getDefaultProduct, type Product } from '@/data/products'
 import type { ProductColorPrice, ProductPricingRecord } from './pricing'
 import { verifyAdminPin } from './admin-auth.server'
 import { fetchSupabase, getSupabaseServerConfig, supabaseAuthHeaders, supabaseResponseError } from './supabase.server'
@@ -12,6 +12,8 @@ type PricingRow = {
   updated_at: string | null
 }
 
+type CatalogRow = { product_id: string; product: Product }
+
 async function fetchRows() {
   const { url, serviceRoleKey } = getSupabaseServerConfig()
   const response = await fetchSupabase(`${url}/rest/v1/product_pricing?select=product_id,is_hair,base_price_10_inch,unit_price,colors,updated_at`, { headers: supabaseAuthHeaders(serviceRoleKey) }, 'reading product pricing')
@@ -19,11 +21,102 @@ async function fetchRows() {
   return await response.json() as PricingRow[]
 }
 
-function isHairProduct(product: (typeof products)[number]) {
-  return product.category === 'Wigs' || product.category === 'Frontals'
+export async function getPublicCatalogProducts(): Promise<Product[]> {
+  try {
+    const { url, serviceRoleKey } = getSupabaseServerConfig()
+    const response = await fetchSupabase(`${url}/rest/v1/product_catalog?select=product_id,product&order=created_at.asc`, { headers: supabaseAuthHeaders(serviceRoleKey) }, 'reading the product catalog')
+    if (!response.ok) throw await supabaseResponseError(response, 'Could not read the product catalog')
+    const rows = await response.json() as CatalogRow[]
+    const byId = new Map(rows.filter((row) => row.product && row.product_id === row.product.id).map((row) => [row.product_id, row.product]))
+    const merged = defaultProducts.map((product) => byId.get(product.id) ?? product)
+    const known = new Set(defaultProducts.map((product) => product.id))
+    for (const row of rows) if (!known.has(row.product_id) && row.product?.id === row.product_id) merged.push(row.product)
+    return merged
+  } catch {
+    return defaultProducts
+  }
 }
 
-function defaultRecord(product: (typeof products)[number]): ProductPricingRecord {
+export async function saveAdminProduct(pin: string, product: Product) {
+  await verifyAdminPin(pin)
+  if (!product || typeof product !== 'object') throw new Error('Product details are missing.')
+  const title = typeof product.title === 'string' ? product.title.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ') : ''
+  const description = typeof product.description === 'string' ? product.description.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().replace(/\s+/g, ' ') : ''
+  const category = typeof product.category === 'string' ? product.category.trim().replace(/\s+/g, ' ') : ''
+  if (typeof product.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.id) || product.id.length > 80 || !title || title.length > 100 || !description || description.length > 500 || !category || category.length > 50) throw new Error('Enter a valid product name, description, and category.')
+  const colors = Array.isArray(product.colors) ? product.colors.map((color) => String(color).trim().replace(/\s+/g, ' ')).filter(Boolean) : []
+  if (!colors.length || colors.length > 60 || colors.some((color) => color.length > 60) || new Set(colors.map((color) => color.toLocaleLowerCase())).size !== colors.length) throw new Error('Add at least one unique color option (up to 60).')
+  const lengths = Array.isArray(product.lengths) ? [...new Set(product.lengths.map(Number))] : []
+  if (product.isHair !== false && (!lengths.length || lengths.length > 56 || lengths.some((length) => !Number.isInteger(length) || length < 5 || length > 60))) throw new Error('Hair products need valid available lengths from 5 to 60 inches.')
+  const closures = Array.isArray(product.closures) ? product.closures.map(String).filter((value, index, all) => ['2x6', '5x5', '6x6', 'Full Frontal'].includes(value) && all.indexOf(value) === index) : []
+  if (product.isHair !== false && !product.fixedPrice && !closures.length) throw new Error('Choose at least one closure option for this hair product.')
+  if (!Number.isSafeInteger(product.basePrice) || product.basePrice < 1 || product.basePrice > 1_000_000_000) throw new Error('Enter a valid product base price in NGN.')
+  const { url, serviceRoleKey } = getSupabaseServerConfig()
+  const imageAllowed = (image: string) => image.startsWith('/images/') || image.startsWith(`${url}/storage/v1/object/public/qlh-product-images/`)
+  if (typeof product.image !== 'string' || !imageAllowed(product.image)) throw new Error('Use an existing QLH image or upload a product photo.')
+  const colorPhotos = product.colorPhotos && typeof product.colorPhotos === 'object' ? product.colorPhotos : {}
+  if (Object.entries(colorPhotos).some(([name, image]) => !colors.includes(name) || typeof image !== 'string' || !imageAllowed(image))) throw new Error('A color photo is invalid or does not match an available color.')
+  const normalizedProduct: Product = {
+    id: product.id,
+    title,
+    description,
+    category,
+    image: product.image,
+    imageWidth: Number.isInteger(product.imageWidth) && product.imageWidth > 0 ? Math.min(product.imageWidth, 2400) : 600,
+    imageHeight: Number.isInteger(product.imageHeight) && product.imageHeight > 0 ? Math.min(product.imageHeight, 3000) : 900,
+    basePrice: product.basePrice,
+    fixedPrice: product.fixedPrice === true,
+    isHair: product.isHair !== false,
+    inStock: product.inStock !== false,
+    featured: product.featured === true,
+    ...(typeof product.badge === 'string' && product.badge.trim() ? { badge: product.badge.trim().slice(0, 40) } : {}),
+    ...(product.isHair !== false ? { lengths: lengths.sort((a, b) => a - b), closures } : {}),
+    colors,
+    ...(typeof product.defaultColor === 'string' && colors.includes(product.defaultColor) ? { defaultColor: product.defaultColor } : {}),
+    colorPhotos: Object.fromEntries(Object.entries(colorPhotos)),
+    colorPhotoDimensions: Object.fromEntries(Object.entries(product.colorPhotoDimensions ?? {}).filter(([name, dimensions]) => colors.includes(name) && dimensions && Number.isInteger(dimensions.width) && Number.isInteger(dimensions.height)).map(([name, dimensions]) => [name, { width: Math.min(dimensions.width, 2400), height: Math.min(dimensions.height, 3000) }])),
+  }
+  const response = await fetchSupabase(`${url}/rest/v1/product_catalog?on_conflict=product_id`, {
+    method: 'POST',
+    headers: supabaseAuthHeaders(serviceRoleKey, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+    body: JSON.stringify({ product_id: normalizedProduct.id, product: normalizedProduct, updated_at: new Date().toISOString() }),
+  }, 'saving a catalog product')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not save product. Run the product_catalog and image bucket SQL in supabase/schema.sql')
+  return normalizedProduct
+}
+
+export async function uploadAdminProductImage(pin: string, name: string, base64: string) {
+  await verifyAdminPin(pin)
+  if (typeof name !== 'string' || !/^[a-z0-9-]{1,90}$/.test(name) || typeof base64 !== 'string' || base64.length > 210 * 1024) throw new Error('The product image upload details are invalid or too large.')
+  const match = base64.match(/^data:image\/(webp|jpeg|png);base64,([a-z0-9+/=]+)$/i)
+  if (!match) throw new Error('Choose a valid WebP, JPEG, or PNG image.')
+  const bytes = Buffer.from(match[2], 'base64')
+  if (bytes.length < 1 || bytes.length > 150 * 1024) throw new Error('Product images must be compressed to 150 KB or less before upload.')
+  const mime = match[1].toLowerCase()
+  const validImage = mime === 'png'
+    ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    : mime === 'jpeg'
+      ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : bytes.length > 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
+  if (!validImage) throw new Error('The uploaded file does not match its claimed image format.')
+  const extension = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase()
+  const contentType = `image/${match[1].toLowerCase()}`
+  const path = `products/${name}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${extension}`
+  const { url, serviceRoleKey } = getSupabaseServerConfig()
+  const response = await fetchSupabase(`${url}/storage/v1/object/qlh-product-images/${path}`, {
+    method: 'POST',
+    headers: supabaseAuthHeaders(serviceRoleKey, { 'Content-Type': contentType, 'x-upsert': 'false' }),
+    body: bytes,
+  }, 'uploading a product image')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not upload product image. Check the qlh-product-images bucket setup')
+  return { url: `${url}/storage/v1/object/public/qlh-product-images/${path}`, size: bytes.length }
+}
+
+function isHairProduct(product: Product) {
+  return product.isHair ?? product.category !== 'Accessories'
+}
+
+function defaultRecord(product: Product): ProductPricingRecord {
   const isHair = isHairProduct(product)
   return {
     productId: product.id,
@@ -37,7 +130,7 @@ function defaultRecord(product: (typeof products)[number]): ProductPricingRecord
   }
 }
 
-function recordFromRow(product: (typeof products)[number], row?: PricingRow): ProductPricingRecord {
+function recordFromRow(product: Product, row?: PricingRow): ProductPricingRecord {
   const fallback = defaultRecord(product)
   if (!row) return fallback
   return {
@@ -54,10 +147,8 @@ export async function getPublicProductPricing(): Promise<ProductPricingRecord[]>
   try {
     const rows = await fetchRows()
     const byId = new Map(rows.map((row) => [row.product_id, row]))
-    return rows.flatMap((row) => {
-      const product = getProduct(row.product_id)
-      return product ? [recordFromRow(product, row)] : []
-    }).filter((row) => byId.has(row.productId))
+    const catalog = await getPublicCatalogProducts()
+    return catalog.filter((product) => byId.has(product.id)).map((product) => recordFromRow(product, byId.get(product.id)))
   } catch {
     // A missing table or provider configuration should leave the static catalog usable.
     return []
@@ -68,7 +159,7 @@ export async function getAdminProductPricing(pin: string) {
   await verifyAdminPin(pin)
   const rows = await fetchRows()
   const byId = new Map(rows.map((row) => [row.product_id, row]))
-  return products.map((product) => recordFromRow(product, byId.get(product.id)))
+  return (await getPublicCatalogProducts()).map((product) => ({ ...product, ...recordFromRow(product, byId.get(product.id)) }))
 }
 
 export async function saveAdminProductPricing(pin: string, input: {
@@ -78,10 +169,10 @@ export async function saveAdminProductPricing(pin: string, input: {
   colors: ProductColorPrice[]
 }) {
   await verifyAdminPin(pin)
-  const product = getProduct(input.productId)
-  if (!product) throw new Error('That product is not in the QLH catalog.')
-  const isHair = isHairProduct(product)
-  const variableHair = isHair && !product.fixedPrice
+  const catalogProduct = (await getPublicCatalogProducts()).find((item) => item.id === input.productId) ?? getDefaultProduct(input.productId)
+  if (!catalogProduct) throw new Error('That product is not in the QLH catalog.')
+  const isHair = isHairProduct(catalogProduct)
+  const variableHair = isHair && !catalogProduct.fixedPrice
   const basePrice10Inch = variableHair ? input.basePrice10Inch : null
   const unitPrice = variableHair ? null : input.unitPrice
   const validPrice = (value: number | null) => value !== null && Number.isSafeInteger(value) && value >= 1 && value <= 1_000_000_000
@@ -105,7 +196,7 @@ export async function saveAdminProductPricing(pin: string, input: {
     method: 'POST',
     headers: supabaseAuthHeaders(serviceRoleKey, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' }),
     body: JSON.stringify({
-      product_id: product.id,
+      product_id: catalogProduct.id,
       is_hair: isHair,
       base_price_10_inch: basePrice10Inch,
       unit_price: unitPrice,
@@ -115,5 +206,5 @@ export async function saveAdminProductPricing(pin: string, input: {
   }, 'saving product pricing')
   if (!response.ok) throw await supabaseResponseError(response, 'Could not save product pricing. Confirm the product_pricing table and service role grants are set up')
   const rows = await response.json() as PricingRow[]
-  return recordFromRow(product, rows[0])
+  return recordFromRow(catalogProduct, rows[0])
 }

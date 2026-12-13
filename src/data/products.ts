@@ -8,6 +8,11 @@ export type Product = {
   image: string
   imageWidth: number
   imageHeight: number
+  defaultColor?: string
+  colorPhotos?: Record<string, string>
+  colorPhotoDimensions?: Record<string, { width: number; height: number }>
+  inStock?: boolean
+  isHair?: boolean
   basePrice: number
   fixedPrice?: boolean
   lengths?: number[]
@@ -35,6 +40,10 @@ export const products: Product[] = [
 ]
 
 export const featuredProducts = products.filter((product) => product.featured)
+
+export function slugifyProductName(value: string) {
+  return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+}
 
 export function getProduct(id: string) {
   return products.find((product) => product.id === id)

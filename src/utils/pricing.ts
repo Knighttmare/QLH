@@ -21,16 +21,23 @@ export type ProductPricingRecord = {
   updatedAt?: string | null
 }
 
+export function isHairProduct(product: Product) {
+  return product.isHair ?? product.category !== 'Accessories'
+}
+
 export function unitPrice(product: Product, length = BASE_LENGTH, closure = '2x6', color = '', override?: ProductPricingRecord) {
+  const fixedPrice = product.fixedPrice || !isHairProduct(product)
   const base = product.fixedPrice
     ? (override?.unitPrice ?? product.basePrice)
+    : !isHairProduct(product)
+      ? (override?.unitPrice ?? product.basePrice)
     : (override?.basePrice10Inch ?? product.basePrice)
-  const hairPrice = product.fixedPrice ? base : Math.round((length / BASE_LENGTH) * base)
-  const closureFee = product.fixedPrice ? 0 : (Object.prototype.hasOwnProperty.call(closureFees, closure) ? closureFees[closure] : 0)
+  const hairPrice = fixedPrice ? base : Math.round((length / BASE_LENGTH) * base)
+  const closureFee = fixedPrice ? 0 : (Object.prototype.hasOwnProperty.call(closureFees, closure) ? closureFees[closure] : 0)
   const colorExtra = override?.isHair
     ? override.colors.find((option) => option.name === color && option.enabled)?.extraPricePer10Inch ?? 0
     : 0
-  const scaledColorExtra = Math.round((product.fixedPrice ? 1 : length / BASE_LENGTH) * colorExtra)
+  const scaledColorExtra = Math.round((fixedPrice ? 1 : length / BASE_LENGTH) * colorExtra)
   return hairPrice + scaledColorExtra + closureFee
 }
 

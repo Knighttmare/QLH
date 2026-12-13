@@ -7,4 +7,4 @@ export const collections = [
   { name: 'Accessories', count: 'Care for your crown', image: '/images/royal-satin-care.jpg', width: 428, height: 768 },
 ]
 
-export const categories = ['All', 'Wigs', 'Bundles', 'Frontals', 'Closures', 'Ponytails', 'Accessories']
+export const categories = ['All', 'Wigs', 'Bundles', 'Closures', 'Frontals', 'Ponytails', 'Accessories', 'Hair Care', 'Styling Tools']

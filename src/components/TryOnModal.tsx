@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Camera, Move, RotateCcw, Upload, X } from 'lucide-react'
 import type { Product } from '@/data/products'
-import { colorOptions } from '@/data/color-photos'
 
 type Props = { product: Product; length: number; color: string; onClose: () => void }
 
@@ -33,23 +32,12 @@ function approximateHairCutout(src: string) {
   })
 }
 
-const colorFilters: Record<string, string> = {
-  Red: 'hue-rotate(305deg) saturate(1.8)',
-  Burgundy: 'hue-rotate(280deg) saturate(1.6)',
-  Gold: 'sepia(.8) saturate(1.8) hue-rotate(350deg)',
-  Piano: 'grayscale(.3) brightness(1.1)',
-  'Two-toned': 'hue-rotate(330deg) saturate(1.3)',
-  'Other — confirm with vendor': 'none',
-  Black: 'brightness(.82)',
-}
-
 export function TryOnModal({ product, length, color, onClose }: Props) {
   const [photo, setPhoto] = useState('')
   const [cutout, setCutout] = useState('')
   const [scale, setScale] = useState(90)
   const [position, setPosition] = useState({ x: 5, y: 3 })
   const drag = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null)
-  const colorFilter = useMemo(() => colorFilters[color] ?? 'none', [color])
 
   useEffect(() => { void approximateHairCutout(product.image).then(setCutout) }, [product.image])
   useEffect(() => {
@@ -83,7 +71,7 @@ export function TryOnModal({ product, length, color, onClose }: Props) {
         <div className="tryon-stage-wrap">
           <div className={`tryon-stage ${photo ? 'has-photo' : ''}`}>
             {photo ? <img className="tryon-face" src={photo} alt="Your photo" /> : <div className="tryon-empty"><div className="face-outline"><span /></div><b>Your photo goes here</b><small>Choose a clear, front-facing picture.</small></div>}
-            {photo && cutout && <img className="tryon-hair" src={cutout} alt="Drag to position the selected wig preview" draggable={false} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => { drag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }} onLostPointerCapture={() => { drag.current = null }} style={{ left: `${position.x}%`, top: `${position.y}%`, width: `${scale}%`, filter: colorFilter, transform: `scaleY(${Math.min(1.25, .72 + length / 70)})`, transformOrigin: 'top center' }} />}
+            {photo && cutout && <img className="tryon-hair" src={cutout} alt={`Drag to position the ${color} ${product.title} wig preview`} draggable={false} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(event) => { drag.current = null; if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId) }} onLostPointerCapture={() => { drag.current = null }} style={{ left: `${position.x}%`, top: `${position.y}%`, width: `${scale}%`, transform: `scaleY(${Math.min(1.25, .72 + length / 70)})`, transformOrigin: 'top center' }} />}
             <span className="tryon-stage-label">Preview only</span>
           </div>
           <div className="tryon-upload-actions">

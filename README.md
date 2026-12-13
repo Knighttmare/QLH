@@ -48,7 +48,7 @@ Example: `/?hair=deep-wave&length=24&closure=full-frontal`. Fixed-price products
 
 ## Supabase setup
 
-Apply the complete schema in `supabase/schema.sql`. It creates the private `payment-receipts` bucket (10 MB file cap and JPG, PNG, WebP, or PDF MIME types), the protected `product_pricing` table, persisted admin PIN throttling, and the required `service_role` grants. Receipt bytes go from the browser directly to Supabase Storage using a short-lived, path-specific signed upload URL created by the server; the service role key never reaches browser code. Set Paystack's webhook URL to `/api/paystack-webhook` so successful bank transfer and USSD payments can update order status after checkout.
+Apply the complete schema in `supabase/schema.sql`. It creates the private `payment-receipts` bucket (10 MB file cap and JPG, PNG, WebP, or PDF MIME types), the protected `product_pricing` and `product_catalog` tables, persisted admin PIN throttling, the public-read-only `qlh-product-images` bucket (150 KB maximum), and the required `service_role` grants. Product image bytes are uploaded by a server function after checking `ADMIN_PIN`; receipt bytes go directly from the browser to Supabase Storage using a short-lived signed upload URL. The service role key never reaches browser code. Set Paystack's webhook URL to `/api/paystack-webhook` so successful bank transfer and USSD payments can update order status after checkout.
 
 ### Receipt uploads and deployment environment
 
@@ -83,6 +83,8 @@ Checkout validates and sanitizes the customer's name, phone, email, and delivery
 If using Paystack webhooks, configure the endpoint as `https://<your-store-domain>/api/paystack-webhook`. The handler accepts the timestamped signature when `PAYSTACK_WEBHOOK_SECRET` is set and falls back to the legacy HMAC signature otherwise. Configure these security headers on all Vercel routes: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin`.
 
 ### Product pricing manager
+
+The `/admin` Products & Pricing section can create catalog entries and edit product descriptions, sections, stock, base price, lengths, closures, and per-product colors. Product-card and try-on photos come from the real main image or the photo assigned to the selected color; no automatic color tinting is applied. Photo uploads are resized and compressed in the browser to WebP under 150 KB, then validated and stored in the public-read-only Supabase `qlh-product-images` bucket. The full `supabase/schema.sql` must be applied for product creation and image uploads. Only server functions with a valid `ADMIN_PIN` can write catalog/pricing rows or upload image bytes.
 
 In Supabase SQL Editor, run the new table statement from `supabase/schema.sql`:
 
