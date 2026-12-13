@@ -11,15 +11,17 @@ import {
   type OrderStatus,
 } from './orders.server'
 import { verifyAdminPin } from './admin-auth.server'
+import { sanitizeCustomerDetails } from './checkout-input'
 
 function validateOrder(value: OrderInput) {
-  if (!value || !value.customer?.name?.trim() || !value.customer.phone?.trim() || !value.customer.email?.includes('@') || !value.customer.location?.trim()) throw new Error('Complete all customer details before continuing.')
+  if (!value || typeof value !== 'object') throw new Error('Order details are missing.')
+  const customer = sanitizeCustomerDetails(value.customer)
   if (!Array.isArray(value.items) || value.items.length < 1 || value.items.length > 40) throw new Error('Your bag is empty or contains too many items.')
   if (!Number.isInteger(value.total) || value.total < 1) throw new Error('Invalid order total.')
   for (const line of value.items) {
-    if (!line.productId || !line.title || !Number.isInteger(line.quantity) || line.quantity < 1 || !Number.isInteger(line.unitPrice) || line.unitPrice < 1) throw new Error('One or more bag items are invalid.')
+    if (!line || typeof line.productId !== 'string' || !/^[a-z0-9-]{1,100}$/.test(line.productId) || typeof line.title !== 'string' || line.title.length > 160 || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 20 || !Number.isSafeInteger(line.unitPrice) || line.unitPrice < 1 || line.unitPrice > 1_000_000_000) throw new Error('One or more bag items are invalid.')
   }
-  return value
+  return { ...value, customer }
 }
 
 export const createOrder = createServerFn({ method: 'POST' }).validator(validateOrder).handler(({ data }) => saveManualOrder(data))
@@ -39,7 +41,7 @@ export const trackOrder = createServerFn({ method: 'GET' })
 export const adminCheckPin = createServerFn({ method: 'POST' })
   .validator((data: { pin: string }) => data)
   .handler(async ({ data }) => {
-    verifyAdminPin(data.pin)
+    await verifyAdminPin(data.pin)
     return { valid: true }
   })
 
@@ -54,9 +56,9 @@ export const adminUpdateOrder = createServerFn({ method: 'POST' })
 export const createPaymentReceiptUpload = createServerFn({ method: 'POST' })
   .validator((data: { contentType?: unknown; size?: unknown }) => {
     if (!data || typeof data !== 'object') throw new Error('Receipt upload details are missing.')
-    const contentType = typeof data.contentType === 'string' ? data.contentType : ''
+    const contentType = typeof data.contentType === 'string' ? data.contentType.trim().toLowerCase() : ''
     const size = data.size
-    if (!contentType || typeof size !== 'number' || !Number.isSafeInteger(size)) throw new Error('Receipt upload details are invalid. Choose the receipt file again.')
+    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(contentType) || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 1 || size > 10 * 1024 * 1024) throw new Error('Receipt must be a non-empty JPG, PNG, WebP, or PDF file no larger than 10 MB. Choose the receipt file again.')
     return { contentType, size }
   })
   .handler(({ data }) => createReceiptUploadUrl(data))

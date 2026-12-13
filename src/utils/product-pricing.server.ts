@@ -65,7 +65,7 @@ export async function getPublicProductPricing(): Promise<ProductPricingRecord[]>
 }
 
 export async function getAdminProductPricing(pin: string) {
-  verifyAdminPin(pin)
+  await verifyAdminPin(pin)
   const rows = await fetchRows()
   const byId = new Map(rows.map((row) => [row.product_id, row]))
   return products.map((product) => recordFromRow(product, byId.get(product.id)))
@@ -77,7 +77,7 @@ export async function saveAdminProductPricing(pin: string, input: {
   unitPrice: number | null
   colors: ProductColorPrice[]
 }) {
-  verifyAdminPin(pin)
+  await verifyAdminPin(pin)
   const product = getProduct(input.productId)
   if (!product) throw new Error('That product is not in the QLH catalog.')
   const isHair = isHairProduct(product)

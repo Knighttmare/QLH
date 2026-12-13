@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { getProduct } from '@/data/products'
 import { closureFees, unitPrice } from './pricing'
 import { verifyAdminPin } from './admin-auth.server'
+import { sanitizeCustomerDetails } from './checkout-input'
 import { getPublicProductPricing } from './product-pricing.server'
 import { fetchSupabase, getSupabaseServerConfig, supabaseAuthHeaders, supabaseResponseError } from './supabase.server'
 
@@ -51,6 +52,10 @@ async function insertOrder(input: OrderInput, paymentStatus: 'pending' | 'paid',
 }
 
 async function normalizeOrder(input: OrderInput): Promise<OrderInput> {
+  const customer = sanitizeCustomerDetails(input.customer)
+  if (!Number.isSafeInteger(input.total) || input.total < 1 || !Array.isArray(input.items) || input.items.length < 1 || input.items.length > 40) throw new Error('The order details or total are invalid.')
+  if (input.paymentMethod !== 'Paystack' && input.paymentMethod !== 'OPay bank transfer') throw new Error('Choose a supported payment method.')
+  if (input.receiptPath !== undefined && !/^receipts\/\d+-[a-f0-9]{16}\.(?:jpg|png|webp|pdf)$/.test(input.receiptPath)) throw new Error('The receipt upload reference is invalid. Upload your receipt again.')
   const pricing = await getPublicProductPricing()
   const pricingById = new Map(pricing.map((row) => [row.productId, row]))
   const items = input.items.map((line) => {
@@ -75,7 +80,7 @@ async function normalizeOrder(input: OrderInput): Promise<OrderInput> {
   })
   const total = items.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
   if (total !== input.total) throw new Error('The bag price changed. Refresh the bag and review your total.')
-  return { ...input, items, total }
+  return { ...input, customer, items, total }
 }
 
 export async function saveManualOrder(input: OrderInput) {
@@ -102,6 +107,7 @@ export async function initializePaystackOrder(input: OrderInput) {
 }
 
 export async function completePaystackOrder(reference: string) {
+  if (typeof reference !== 'string' || !/^QLH-[A-Z0-9]{8}$/.test(reference)) throw new Error('The QLH payment reference is invalid.')
   const secret = process.env.PAYSTACK_SECRET_KEY
   if (!secret) throw new Error('Paystack server verification is not configured yet.')
   const { url } = getConfig()
@@ -113,8 +119,9 @@ export async function completePaystackOrder(reference: string) {
   if (order.payment_status === 'paid') return { ref: order.ref, paid: true, status: 'Payment Confirmed' as const }
   const verify = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, { headers: { Authorization: `Bearer ${secret}` } })
   if (!verify.ok) throw new Error('Paystack could not verify this payment yet.')
-  const result = await verify.json() as { status?: boolean; data?: { status?: string; amount?: number; currency?: string } }
+  const result = await verify.json() as { status?: boolean; data?: { status?: string; amount?: number; currency?: string; reference?: string } }
   if (!result.status || !result.data) throw new Error('Paystack could not verify this payment yet.')
+  if (result.data.reference !== order.ref) throw new Error('Paystack returned a different payment reference for this QLH order.')
   if (result.data.status !== 'success') return { ref: order.ref, paid: false, status: 'Awaiting Payment Verification' as const }
   if (result.data.currency !== 'NGN' || result.data.amount !== order.total * 100) throw new Error('The confirmed payment amount does not match this QLH order.')
   const updateResponse = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
@@ -126,6 +133,7 @@ export async function completePaystackOrder(reference: string) {
 }
 
 export async function markPaystackOrderPaid(reference: string, amount: number, currency: string) {
+  if (typeof reference !== 'string' || !/^QLH-[A-Z0-9]{8}$/.test(reference) || !Number.isSafeInteger(amount) || typeof currency !== 'string') throw new Error('The Paystack payment event details are invalid.')
   const { url } = getConfig()
   const orderResponse = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,total,payment_method,payment_status&limit=1`, { headers: headers() }, 'locating the QLH Paystack order')
   if (!orderResponse.ok) throw await supabaseResponseError(orderResponse, 'Could not locate the QLH Paystack order')
@@ -151,7 +159,7 @@ export async function getTrackedOrder(reference: string) {
 }
 
 export async function listOrders(pin: string) {
-  verifyAdminPin(pin)
+  await verifyAdminPin(pin)
   const { url } = getConfig()
   const response = await fetchSupabase(`${url}/rest/v1/orders?select=*&order=created_at.desc&limit=250`, { headers: headers() }, 'loading admin orders')
   if (!response.ok) throw await supabaseResponseError(response, 'Could not load orders')
@@ -170,7 +178,8 @@ export async function listOrders(pin: string) {
 }
 
 export async function updateOrder(pin: string, reference: string, status: OrderStatus, waybillNote: string) {
-  verifyAdminPin(pin)
+  await verifyAdminPin(pin)
+  if (typeof reference !== 'string' || !/^QLH-[A-Z0-9]{8}$/.test(reference)) throw new Error('The QLH order reference is invalid.')
   if (!orderStatuses.includes(status)) throw new Error('Invalid order status.')
   const { url } = getConfig()
   const response = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
@@ -190,7 +199,7 @@ const receiptMimeTypes = {
 } as const
 
 export async function createReceiptUploadUrl(file: { contentType: string; size: number }) {
-  if (!Object.prototype.hasOwnProperty.call(receiptMimeTypes, file.contentType)) throw new Error('Upload a JPG, PNG, WebP, or PDF receipt.')
+  if (!file || typeof file.contentType !== 'string' || !Object.prototype.hasOwnProperty.call(receiptMimeTypes, file.contentType)) throw new Error('Upload a JPG, PNG, WebP, or PDF receipt.')
   if (!Number.isSafeInteger(file.size) || file.size < 1) throw new Error('The selected receipt file is empty or invalid.')
   if (file.size > 10 * 1024 * 1024) throw new Error('Receipt must be 10 MB or smaller.')
 
