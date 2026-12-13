@@ -64,7 +64,7 @@ function HomePage() {
         <div className="hero-kicker"><span /> THE QLH EDIT · LUXURY HAIR & CARE</div>
         <h1>Find your<br /><em>hair era.</em></h1>
         <p>Beautiful hair, thoughtfully selected to make you feel like the main character in every room.</p>
-        <div className="hero-actions"><Link className="button button-primary" to="/catalog">Shop collections <ArrowUpRight size={17} /></Link><a className="button button-outline" href="#best-sellers">Discover the edit <ArrowDown size={16} /></a></div>
+        <div className="hero-actions"><Link className="button button-primary" to="/catalog">Shop collections <ArrowUpRight size={17} /></Link><a className="button button-outline" href="#track-order">Track your order <ArrowDown size={16} /></a></div>
         <div className="hero-signature"><span>✳</span><span>✳</span><span>✳</span> Your texture. Your crown. Your way.</div>
       </div>
       <div className="hero-side-note">QLH · EST. WITH LOVE</div>
@@ -76,7 +76,7 @@ function HomePage() {
       <div className={`product-grid featured-grid${linkedProduct ? ' featured-grid-selected' : ''}`}>{displayedProducts.map((product) => <ProductCard key={product.id} product={product} initialLength={linkedProduct ? length ?? 20 : undefined} initialClosure={linkedProduct ? closureLabels[closure ?? '5x5'] : undefined} autoScroll={Boolean(linkedProduct)} />)}</div>
     </section>
 
-    <section className="track-band"><div className="track-band-inner"><TrackLookup /></div></section>
+    <section className="track-band" id="track-order"><div className="track-band-inner"><TrackLookup /></div></section>
     <CollectionNav />
 
     <section className="editorial-section"><div className="editorial-image"><img src="/images/burmese-curl.jpg" alt="QLH curls, photographed on a display stand" width={418} height={768} loading="lazy" decoding="async" /><span className="editorial-stamp">01 <i>—</i> THE QLH EDIT</span></div><div className="editorial-copy"><span className="eyebrow">A little more you</span><h2>Good hair is<br /><em>a feeling.</em></h2><p>From sleek and polished to soft and full, choose the look that lets you show up exactly as you are.</p><Link className="button button-dark" to="/about">Meet QLH <ArrowUpRight size={16} /></Link></div></section>
