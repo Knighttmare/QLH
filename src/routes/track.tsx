@@ -3,9 +3,11 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight, Check, Circle, LoaderCircle, PackageCheck } from 'lucide-react'
 import { trackOrder } from '@/utils/orders.functions'
 import type { OrderStatus } from '@/utils/orders.server'
+import { seoHead } from '@/utils/seo'
 
 type Search = { ref?: string }
 export const Route = createFileRoute('/track')({
+  head: () => seoHead('Track Your QLH Order | Qween’s Luxe House', 'Look up your Qween’s Luxe House order status using the reference shared after checkout.', '/track'),
   validateSearch: (search: Record<string, unknown>): Search => ({ ref: typeof search.ref === 'string' ? search.ref : undefined }),
   component: TrackPage,
 })

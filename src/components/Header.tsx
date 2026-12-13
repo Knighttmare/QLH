@@ -25,7 +25,7 @@ export function Header() {
     <div className="announcement"><span>Luxury hair, made for your crown</span><span className="announcement-dot">✦</span><span>Nationwide delivery · <a href={inquiryLink()} target="_blank" rel="noreferrer">Need help? Contact us</a></span></div>
     <header className="site-header">
       <Link to="/" className="brand-lockup" aria-label="Qween's Luxe House home">
-        <img src="/images/qlh-logo-cropped.png" alt="QLH — The Luxury Hair made for ur Crown" />
+        <img src="/images/qlh-logo-cropped.jpg" alt="QLH — The Luxury Hair made for ur Crown" width={1270} height={950} />
         <span className="brand-wordmark"><b>QWEEN'S LUXE HOUSE</b><small>THE LUXURY HAIR MADE FOR UR CROWN</small></span>
       </Link>
       <nav className="desktop-nav" aria-label="Main navigation">

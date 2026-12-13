@@ -41,7 +41,7 @@ export function ProductCard({ product, initialLength, initialClosure, autoScroll
 
   return <article id={`product-${product.id}`} ref={cardRef} className="product-card" data-product-id={product.id}>
     <div className="product-image-wrap">
-      <img className="product-image" src={displayImage} alt={`${product.title} wig, ${color} shade preview`} loading="lazy" />
+      <img className="product-image" src={displayImage} alt={`${product.title} wig, ${color} shade preview`} width={product.imageWidth} height={product.imageHeight} loading="lazy" decoding="async" />
       {selectedColor && color !== 'Black' && <span className="image-color-hint" style={{ background: selectedColor.tint }} aria-label={`${color} shade selected`} />}
       {product.badge && <span className="product-badge">{product.badge}</span>}
       <button className="tryon-trigger" onClick={() => setTryOn(true)}><Eye size={15} /> Try it on</button>

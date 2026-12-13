@@ -1,8 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUpRight, Instagram, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { contacts } from '@/utils/whatsapp'
+import { seoHead } from '@/utils/seo'
 
-export const Route = createFileRoute('/contact')({ component: ContactPage })
+export const Route = createFileRoute('/contact')({ head: () => seoHead('Contact Qween’s Luxe House | Hair & Order Help', 'Contact the Qween’s Luxe House team for style advice, color and length availability, order questions, and delivery help.', '/contact'), component: ContactPage })
 
 function ContactPage() {
   return <>

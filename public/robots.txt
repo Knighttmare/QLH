@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
-Sitemap: https://qweensluxehouse.com/sitemap.xml
+Disallow: /admin
+Sitemap: https://qlh.vercel.app/sitemap.xml

@@ -6,8 +6,9 @@ import { adminCheckPin, adminListOrders, adminUpdateOrder } from '@/utils/orders
 import type { OrderStatus } from '@/utils/orders.server'
 import { formatNaira } from '@/utils/pricing'
 import { AdminPricingManager } from '@/components/AdminPricingManager'
+import { seoHead } from '@/utils/seo'
 
-export const Route = createFileRoute('/admin')({ component: AdminPage })
+export const Route = createFileRoute('/admin')({ head: () => seoHead('Store Admin | Qween’s Luxe House', 'Protected Qween’s Luxe House order and product pricing dashboard.', '/admin', true), component: AdminPage })
 
 type OrderRow = {
   ref: string

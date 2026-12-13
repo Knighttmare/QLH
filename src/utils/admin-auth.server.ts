@@ -30,8 +30,10 @@ export async function verifyAdminPin(pin: string) {
   if (!response.ok) throw await supabaseResponseError(response, 'Could not check admin PIN protection. Run the admin PIN lockout SQL in supabase/schema.sql')
   const result = await response.json() as { locked?: boolean; retry_after_seconds?: number }
   if (result.locked) {
-    const minutes = Math.max(1, Math.ceil((result.retry_after_seconds ?? 60) / 60))
-    throw new Error(`Too many incorrect admin PIN attempts. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`)
+    const days = Math.ceil((result.retry_after_seconds ?? 60) / 86400)
+    const hours = Math.ceil((result.retry_after_seconds ?? 60) / 3600)
+    const wait = days >= 1 ? `${days} day${days === 1 ? '' : 's'}` : `${hours} hour${hours === 1 ? '' : 's'}`
+    throw new Error(`Too many incorrect admin PIN attempts. Try again in about ${wait}.`)
   }
   if (!pinValid) throw new Error('Incorrect admin PIN.')
 }

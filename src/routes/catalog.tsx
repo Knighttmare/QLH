@@ -8,9 +8,12 @@ import { searchProducts } from '@/utils/catalog-search'
 import { ProductCard } from '@/components/ProductCard'
 import { useStore } from '@/components/StoreProvider'
 import { unitPrice } from '@/utils/pricing'
+import { seoHead, updateDocumentMetadata } from '@/utils/seo'
+import { useEffect } from 'react'
 
 type SearchParams = { q?: string; category?: string }
 export const Route = createFileRoute('/catalog')({
+  head: () => seoHead('Shop Wigs, Hair & Care | Qween’s Luxe House', 'Browse Qween’s Luxe House wigs, hair textures, colors, closures, and satin care. Filter the collection and customize your look.', '/catalog'),
   validateSearch: (search: Record<string, unknown>): SearchParams => ({ q: typeof search.q === 'string' ? search.q : '', category: typeof search.category === 'string' ? search.category : 'All' }),
   component: CatalogPage,
 })
@@ -20,6 +23,11 @@ function CatalogPage() {
   const navigate = useNavigate({ from: '/catalog' })
   const [sort, setSort] = useState('featured')
   const { pricingOverrides } = useStore()
+  useEffect(() => {
+    const title = category === 'All' ? 'Shop Wigs, Hair & Care | Qween’s Luxe House' : `${category} Collection | Qween’s Luxe House`
+    const description = category === 'All' ? 'Browse Qween’s Luxe House wigs, hair textures, colors, closures, and satin care. Filter the collection and customize your look.' : `Explore the Qween’s Luxe House ${category.toLowerCase()} collection. Compare styles, colors, and prices, and find your next look.`
+    updateDocumentMetadata(title, description)
+  }, [category])
   const results = useMemo(() => {
     const found = searchProducts(products, q, category)
     const startingPrice = (product: (typeof products)[number]) => unitPrice(product, 10, '2x6', product.colors?.[0] ?? '', pricingOverrides[product.id])

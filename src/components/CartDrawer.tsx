@@ -5,6 +5,7 @@ import { useStore } from './StoreProvider'
 import { cartSubtotal, whatsappOrderUrl, type CartLine } from '@/utils/cart'
 import { formatNaira } from '@/utils/pricing'
 import { createOrder, createPaymentReceiptUpload, initializePaystackCheckout, verifyPaystackOrder } from '@/utils/orders.functions'
+import { updateDocumentMetadata } from '@/utils/seo'
 
 type Customer = { name: string; phone: string; email: string; location: string }
 const emptyCustomer: Customer = { name: '', phone: '', email: '', location: '' }
@@ -21,10 +22,18 @@ export function CartDrawer() {
 
   useEffect(() => {
     if (!cartOpen) return
+    const previousTitle = document.title
+    const descriptionTag = document.querySelector<HTMLMetaElement>('meta[name="description"]')
+    const previousDescription = descriptionTag?.content ?? ''
+    const openGraphTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"]')
+    const previousOpenGraphTitle = openGraphTitle?.content ?? ''
+    const openGraphDescription = document.querySelector<HTMLMetaElement>('meta[property="og:description"]')
+    const previousOpenGraphDescription = openGraphDescription?.content ?? ''
+    updateDocumentMetadata('Your QLH Bag & Checkout | Qween’s Luxe House', 'Review the items in your Qween’s Luxe House bag, add your delivery details, and choose a payment method.')
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setCartOpen(false) }
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = '' }
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; updateDocumentMetadata(previousTitle, previousDescription); if (openGraphTitle) openGraphTitle.content = previousOpenGraphTitle; if (openGraphDescription) openGraphDescription.content = previousOpenGraphDescription }
   }, [cartOpen, setCartOpen])
 
   const validCustomer = Object.values(customer).every((value) => value.trim()) && customer.email.includes('@')
@@ -127,7 +136,7 @@ export function CartDrawer() {
       <div className="cart-scroll">
         {lines.length === 0 ? <div className="empty-cart"><ShoppingBag size={34} /><h3>Your bag is waiting.</h3><p>Choose a style to begin your QLH edit.</p><button className="button button-dark" onClick={() => setCartOpen(false)}>Explore the collection</button></div> : <>
           <div className="cart-lines">{lines.map((line) => <div className="cart-line" key={line.key}>
-            <img src={line.image} alt="" /><div className="cart-line-copy"><b>{line.title}</b><small>{line.length ? `${line.length} in · ${line.closure} · ` : ''}{line.color}</small><strong>{formatNaira(line.unitPrice * line.quantity)}</strong>
+            <img src={line.image} alt="" width={75} height={91} loading="lazy" decoding="async" /><div className="cart-line-copy"><b>{line.title}</b><small>{line.length ? `${line.length} in · ${line.closure} · ` : ''}{line.color}</small><strong>{formatNaira(line.unitPrice * line.quantity)}</strong>
               <div className="quantity-control"><button onClick={() => setQuantity(line.key, line.quantity - 1)} aria-label="Decrease quantity"><Minus size={13} /></button><span>{line.quantity}</span><button onClick={() => setQuantity(line.key, line.quantity + 1)} aria-label="Increase quantity"><Plus size={13} /></button></div>
             </div><button className="remove-line" onClick={() => removeLine(line.key)} aria-label={`Remove ${line.title}`}><X size={16} /></button>
           </div>)}</div>

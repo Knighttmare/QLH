@@ -60,7 +60,7 @@ as $$
 declare
   current_row public.admin_pin_rate_limits%rowtype;
   next_failures integer;
-  current_time timestamptz := now();
+  v_now timestamptz := now();
 begin
   if p_client_hash !~ '^[0-9a-f]{64}$' or p_pin_valid is null then
     raise exception 'Invalid admin PIN throttle request';
@@ -75,31 +75,31 @@ begin
   where client_hash = p_client_hash
   for update;
 
-  if current_row.locked_until is not null and current_row.locked_until > current_time then
-    return jsonb_build_object('locked', true, 'retry_after_seconds', greatest(1, ceil(extract(epoch from current_row.locked_until - current_time))::integer));
+  if current_row.locked_until is not null and current_row.locked_until > v_now then
+    return jsonb_build_object('locked', true, 'retry_after_seconds', greatest(1, ceil(extract(epoch from current_row.locked_until - v_now))::integer));
   end if;
 
   if p_pin_valid then
     update public.admin_pin_rate_limits
-    set failed_attempts = 0, window_started_at = null, locked_until = null, updated_at = current_time
+    set failed_attempts = 0, window_started_at = null, locked_until = null, updated_at = v_now
     where client_hash = p_client_hash;
     return jsonb_build_object('locked', false, 'retry_after_seconds', 0);
   end if;
 
   next_failures := case
-    when current_row.window_started_at is null or current_time >= current_row.window_started_at + interval '15 minutes' then 1
+    when current_row.window_started_at is null or v_now >= current_row.window_started_at + interval '15 minutes' then 1
     else current_row.failed_attempts + 1
   end;
 
   update public.admin_pin_rate_limits
   set failed_attempts = next_failures,
-      window_started_at = case when next_failures = 1 then current_time else current_row.window_started_at end,
-      locked_until = case when next_failures >= 5 then current_time + interval '15 minutes' else null end,
-      updated_at = current_time
+      window_started_at = case when next_failures = 1 then v_now else current_row.window_started_at end,
+      locked_until = case when next_failures >= 3 then v_now + interval '7 days' else null end,
+      updated_at = v_now
   where client_hash = p_client_hash;
 
-  return jsonb_build_object('locked', next_failures >= 5,
-    'retry_after_seconds', case when next_failures >= 5 then 900 else 0 end);
+  return jsonb_build_object('locked', next_failures >= 3,
+    'retry_after_seconds', case when next_failures >= 3 then 604800 else 0 end);
 end;
 $$;
 

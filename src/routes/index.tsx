@@ -5,6 +5,8 @@ import { siteMedia } from '@/data/site-media'
 import { ProductCard } from '@/components/ProductCard'
 import { CollectionNav } from '@/components/CollectionNav'
 import { TrackLookup } from '@/components/TrackLookup'
+import { seoHead, updateDocumentMetadata } from '@/utils/seo'
+import { useEffect } from 'react'
 
 const closureLabels: Record<string, string> = {
   '2x6': '2x6',
@@ -29,6 +31,7 @@ const availableLengths = Array.from({ length: 36 }, (_, index) => 5 + index)
 type HomeSearch = { hair?: string; length?: number; closure?: string }
 
 export const Route = createFileRoute('/')({
+  head: () => seoHead("Qween's Luxe House | Luxury Hair Made for Your Crown", 'Shop luxury wigs, expressive textures, and satin hair care at Qween’s Luxe House. Explore the collection and find your next look.', '/'),
   validateSearch: (search: Record<string, unknown>): HomeSearch => {
     const rawHair = typeof search.hair === 'string' ? search.hair.toLowerCase() : ''
     const hair = Object.hasOwn(hairSlugToProductId, rawHair) ? rawHair : undefined
@@ -45,6 +48,11 @@ function HomePage() {
   const { hair, length, closure } = Route.useSearch()
   const linkedProduct = hair ? products.find((product) => product.id === hairSlugToProductId[hair]) : undefined
   const displayedProducts = linkedProduct ? [linkedProduct] : featuredProducts.slice(0, 4)
+
+  useEffect(() => {
+    if (linkedProduct) updateDocumentMetadata(`${linkedProduct.title} | Qween’s Luxe House`, `Explore ${linkedProduct.title} at Qween’s Luxe House. Select your length, closure, color, and see your item price.`)
+    else updateDocumentMetadata("Qween's Luxe House | Luxury Hair Made for Your Crown", 'Shop luxury wigs, expressive textures, and satin hair care at Qween’s Luxe House. Explore the collection and find your next look.')
+  }, [linkedProduct])
 
   return <>
     <section className="hero" style={{ backgroundImage: `${siteMedia.heroOverlay}, url('${siteMedia.heroBackground}')`, backgroundPosition: `center, ${siteMedia.heroPosition}` }}>
@@ -68,7 +76,7 @@ function HomePage() {
     <section className="track-band"><div className="track-band-inner"><TrackLookup /></div></section>
     <CollectionNav />
 
-    <section className="editorial-section"><div className="editorial-image"><img src="/images/burmese-curl.png" alt="QLH curls, photographed on a display stand" loading="lazy" /><span className="editorial-stamp">01 <i>—</i> THE QLH EDIT</span></div><div className="editorial-copy"><span className="eyebrow">A little more you</span><h2>Good hair is<br /><em>a feeling.</em></h2><p>From sleek and polished to soft and full, choose the look that lets you show up exactly as you are.</p><Link className="button button-dark" to="/about">Meet QLH <ArrowUpRight size={16} /></Link></div></section>
+    <section className="editorial-section"><div className="editorial-image"><img src="/images/burmese-curl.jpg" alt="QLH curls, photographed on a display stand" width={418} height={768} loading="lazy" decoding="async" /><span className="editorial-stamp">01 <i>—</i> THE QLH EDIT</span></div><div className="editorial-copy"><span className="eyebrow">A little more you</span><h2>Good hair is<br /><em>a feeling.</em></h2><p>From sleek and polished to soft and full, choose the look that lets you show up exactly as you are.</p><Link className="button button-dark" to="/about">Meet QLH <ArrowUpRight size={16} /></Link></div></section>
 
     <section className="purple-cta"><div className="cta-sparkle"><Sparkles size={31} /></div><span className="eyebrow light">Your crown, your rules</span><h2>Let’s find your<br /><em>next favorite.</em></h2><p>Tell us what you love and we’ll help you choose.</p><Link className="button button-light" to="/catalog">Explore the collection <ArrowUpRight size={17} /></Link><span className="cta-ornament">QLH</span></section>
 
