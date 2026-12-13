@@ -5,7 +5,7 @@ import {
   completePaystackOrder,
   listOrders,
   saveManualOrder,
-  storeReceipt,
+  createReceiptUploadUrl,
   updateOrder,
   type OrderInput,
   type OrderStatus,
@@ -51,15 +51,12 @@ export const adminUpdateOrder = createServerFn({ method: 'POST' })
   .validator((data: { pin: string; reference: string; status: OrderStatus; waybillNote: string }) => data)
   .handler(({ data }) => updateOrder(data.pin, data.reference, data.status, data.waybillNote))
 
-export const uploadPaymentReceipt = createServerFn({ method: 'POST' })
-  .validator((data: FormData) => {
-    if (!(data instanceof FormData)) throw new Error('Receipt upload needs a form.')
-    const file = data.get('receipt')
-    if (!(file instanceof File)) throw new Error('Choose a receipt file first.')
-    return data
+export const createPaymentReceiptUpload = createServerFn({ method: 'POST' })
+  .validator((data: { contentType?: unknown; size?: unknown }) => {
+    if (!data || typeof data !== 'object') throw new Error('Receipt upload details are missing.')
+    const contentType = typeof data.contentType === 'string' ? data.contentType : ''
+    const size = data.size
+    if (!contentType || typeof size !== 'number' || !Number.isSafeInteger(size)) throw new Error('Receipt upload details are invalid. Choose the receipt file again.')
+    return { contentType, size }
   })
-  .handler(({ data }) => {
-    const file = data.get('receipt')
-    if (!(file instanceof File)) throw new Error('Choose a receipt file first.')
-    return storeReceipt(file)
-  })
+  .handler(({ data }) => createReceiptUploadUrl(data))

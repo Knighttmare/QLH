@@ -3,6 +3,7 @@ import { getProduct } from '@/data/products'
 import { closureFees, unitPrice } from './pricing'
 import { verifyAdminPin } from './admin-auth.server'
 import { getPublicProductPricing } from './product-pricing.server'
+import { fetchSupabase, getSupabaseServerConfig, supabaseAuthHeaders, supabaseResponseError } from './supabase.server'
 
 export type OrderStatus = 'Awaiting Payment Verification' | 'Payment Confirmed' | 'Dispatched' | 'Delivered'
 export type CustomerDetails = { name: string; phone: string; email: string; location: string }
@@ -17,15 +18,12 @@ export type OrderInput = {
 const orderStatuses: OrderStatus[] = ['Awaiting Payment Verification', 'Payment Confirmed', 'Dispatched', 'Delivered']
 
 function getConfig() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) throw new Error('Order storage is not configured yet. Add Supabase server settings before accepting orders.')
-  return { url: url.replace(/\/$/, ''), key }
+  return getSupabaseServerConfig()
 }
 
 function headers(extra: Record<string, string> = {}) {
-  const { key } = getConfig()
-  return { apikey: key, Authorization: `Bearer ${key}`, ...extra }
+  const { serviceRoleKey } = getConfig()
+  return supabaseAuthHeaders(serviceRoleKey, extra)
 }
 
 function makeReference() {
@@ -34,7 +32,7 @@ function makeReference() {
 
 async function insertOrder(input: OrderInput, paymentStatus: 'pending' | 'paid', ref = makeReference()) {
   const { url } = getConfig()
-  const response = await fetch(`${url}/rest/v1/orders`, {
+  const response = await fetchSupabase(`${url}/rest/v1/orders`, {
     method: 'POST',
     headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
     body: JSON.stringify({
@@ -47,8 +45,8 @@ async function insertOrder(input: OrderInput, paymentStatus: 'pending' | 'paid',
       status: paymentStatus === 'paid' ? 'Payment Confirmed' : 'Awaiting Payment Verification',
       receipt_path: input.receiptPath ?? null,
     }),
-  })
-  if (!response.ok) throw new Error(`Could not save order (${response.status}). Check the Supabase orders table and server key.`)
+  }, 'saving the order')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not save the order')
   return ref
 }
 
@@ -107,8 +105,8 @@ export async function completePaystackOrder(reference: string) {
   const secret = process.env.PAYSTACK_SECRET_KEY
   if (!secret) throw new Error('Paystack server verification is not configured yet.')
   const { url } = getConfig()
-  const orderResponse = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,total,payment_method,payment_status&limit=1`, { headers: headers() })
-  if (!orderResponse.ok) throw new Error('Could not check this QLH order.')
+  const orderResponse = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,total,payment_method,payment_status&limit=1`, { headers: headers() }, 'checking the QLH order')
+  if (!orderResponse.ok) throw await supabaseResponseError(orderResponse, 'Could not check the QLH order')
   const orders = await orderResponse.json() as Array<{ ref: string; total: number; payment_method: string; payment_status: string }>
   const order = orders[0]
   if (!order || order.payment_method !== 'Paystack') throw new Error('The QLH payment reference was not found.')
@@ -119,35 +117,35 @@ export async function completePaystackOrder(reference: string) {
   if (!result.status || !result.data) throw new Error('Paystack could not verify this payment yet.')
   if (result.data.status !== 'success') return { ref: order.ref, paid: false, status: 'Awaiting Payment Verification' as const }
   if (result.data.currency !== 'NGN' || result.data.amount !== order.total * 100) throw new Error('The confirmed payment amount does not match this QLH order.')
-  const updateResponse = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
+  const updateResponse = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
     method: 'PATCH', headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
     body: JSON.stringify({ payment_status: 'paid', status: 'Payment Confirmed', updated_at: new Date().toISOString() }),
-  })
-  if (!updateResponse.ok) throw new Error('Payment was verified, but QLH order status could not be updated. Contact customer care.')
+  }, 'updating the payment status')
+  if (!updateResponse.ok) throw await supabaseResponseError(updateResponse, 'Payment was verified, but the QLH order status could not be updated. Contact customer care')
   return { ref: order.ref, paid: true, status: 'Payment Confirmed' as const }
 }
 
 export async function markPaystackOrderPaid(reference: string, amount: number, currency: string) {
   const { url } = getConfig()
-  const orderResponse = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,total,payment_method,payment_status&limit=1`, { headers: headers() })
-  if (!orderResponse.ok) throw new Error('Could not locate the QLH Paystack order.')
+  const orderResponse = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,total,payment_method,payment_status&limit=1`, { headers: headers() }, 'locating the QLH Paystack order')
+  if (!orderResponse.ok) throw await supabaseResponseError(orderResponse, 'Could not locate the QLH Paystack order')
   const orders = await orderResponse.json() as Array<{ ref: string; total: number; payment_method: string; payment_status: string }>
   const order = orders[0]
   if (!order || order.payment_method !== 'Paystack') return false
   if (currency !== 'NGN' || amount !== order.total * 100) throw new Error('Webhook amount does not match the order.')
   if (order.payment_status === 'paid') return true
-  const response = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
+  const response = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
     method: 'PATCH', headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
     body: JSON.stringify({ payment_status: 'paid', status: 'Payment Confirmed', updated_at: new Date().toISOString() }),
-  })
-  if (!response.ok) throw new Error('Could not update the QLH order from the payment webhook.')
+  }, 'updating the QLH order from the payment webhook')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not update the QLH order from the payment webhook')
   return true
 }
 
 export async function getTrackedOrder(reference: string) {
   const { url } = getConfig()
-  const response = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,status,created_at,waybill_note&limit=1`, { headers: headers() })
-  if (!response.ok) throw new Error('Order tracking is temporarily unavailable.')
+  const response = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}&select=ref,status,created_at,waybill_note&limit=1`, { headers: headers() }, 'looking up order tracking')
+  if (!response.ok) throw await supabaseResponseError(response, 'Order tracking is temporarily unavailable')
   const rows = await response.json() as Array<{ ref: string; status: OrderStatus; created_at: string; waybill_note?: string }>
   return rows[0] ?? null
 }
@@ -155,17 +153,19 @@ export async function getTrackedOrder(reference: string) {
 export async function listOrders(pin: string) {
   verifyAdminPin(pin)
   const { url } = getConfig()
-  const response = await fetch(`${url}/rest/v1/orders?select=*&order=created_at.desc&limit=250`, { headers: headers() })
-  if (!response.ok) throw new Error('Could not load orders.')
+  const response = await fetchSupabase(`${url}/rest/v1/orders?select=*&order=created_at.desc&limit=250`, { headers: headers() }, 'loading admin orders')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not load orders')
   const rows = await response.json() as Array<Record<string, unknown> & { receipt_path?: string | null }>
   return Promise.all(rows.map(async (row) => {
     if (!row.receipt_path) return row
-    const signed = await fetch(`${url}/storage/v1/object/sign/payment-receipts/${String(row.receipt_path).split('/').map(encodeURIComponent).join('/')}`, {
+    const signed = await fetchSupabase(`${url}/storage/v1/object/sign/payment-receipts/${String(row.receipt_path).split('/').map(encodeURIComponent).join('/')}`, {
       method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ expiresIn: 3600 }),
-    })
-    if (!signed.ok) return row
+    }, 'creating a private receipt link')
+    if (!signed.ok) return { ...row, receipt_error: (await supabaseResponseError(signed, 'Could not create a private receipt link')).message }
     const result = await signed.json() as { signedURL?: string }
-    return { ...row, receipt_url: result.signedURL ? `${url}/storage/v1${result.signedURL}` : null }
+    return result.signedURL
+      ? { ...row, receipt_url: `${url}/storage/v1${result.signedURL}` }
+      : { ...row, receipt_error: 'Supabase Storage did not return a signed download URL.' }
   }))
 }
 
@@ -173,28 +173,43 @@ export async function updateOrder(pin: string, reference: string, status: OrderS
   verifyAdminPin(pin)
   if (!orderStatuses.includes(status)) throw new Error('Invalid order status.')
   const { url } = getConfig()
-  const response = await fetch(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
+  const response = await fetchSupabase(`${url}/rest/v1/orders?ref=eq.${encodeURIComponent(reference)}`, {
     method: 'PATCH',
     headers: headers({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
     body: JSON.stringify({ status, ...(status === 'Payment Confirmed' ? { payment_status: 'paid' } : {}), waybill_note: waybillNote.slice(0, 400), updated_at: new Date().toISOString() }),
-  })
-  if (!response.ok) throw new Error('Could not update this order.')
+  }, 'updating an admin order')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not update this order')
   return { success: true }
 }
 
-export async function storeReceipt(file: File) {
-  if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) throw new Error('Upload a JPG, PNG, WebP, or PDF receipt.')
+const receiptMimeTypes = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+} as const
+
+export async function createReceiptUploadUrl(file: { contentType: string; size: number }) {
+  if (!Object.prototype.hasOwnProperty.call(receiptMimeTypes, file.contentType)) throw new Error('Upload a JPG, PNG, WebP, or PDF receipt.')
+  if (!Number.isSafeInteger(file.size) || file.size < 1) throw new Error('The selected receipt file is empty or invalid.')
   if (file.size > 10 * 1024 * 1024) throw new Error('Receipt must be 10 MB or smaller.')
-  const { url } = getConfig()
-  const extension = file.type === 'application/pdf' ? 'pdf' : file.type.split('/')[1].replace('jpeg', 'jpg')
+
+  const { url, serviceRoleKey } = getConfig()
+  const extension = receiptMimeTypes[file.contentType as keyof typeof receiptMimeTypes]
   const path = `receipts/${Date.now()}-${randomBytes(8).toString('hex')}.${extension}`
-  const response = await fetch(`${url}/storage/v1/object/payment-receipts/${path}`, {
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/')
+  const response = await fetchSupabase(`${url}/storage/v1/object/upload/sign/payment-receipts/${encodedPath}`, {
     method: 'POST',
-    headers: headers({ 'Content-Type': file.type, 'x-upsert': 'false' }),
-    body: file,
-  })
-  if (!response.ok) throw new Error('Could not upload the receipt. Check the private Supabase bucket setup.')
-  return path
+    headers: supabaseAuthHeaders(serviceRoleKey, { 'x-upsert': 'false' }),
+  }, 'preparing a receipt upload')
+
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not prepare the receipt upload')
+  const result = await response.json() as { token?: unknown }
+  if (typeof result.token !== 'string' || !result.token) throw new Error('Supabase Storage did not return a valid receipt upload token. Check the payment-receipts bucket setup.')
+
+  const uploadUrl = new URL(`/storage/v1/object/upload/sign/payment-receipts/${encodedPath}`, url)
+  uploadUrl.searchParams.set('token', result.token)
+  return { path, uploadUrl: uploadUrl.toString() }
 }
 
 export function validStatuses() { return orderStatuses }

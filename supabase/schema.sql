@@ -18,6 +18,7 @@ create table if not exists public.orders (
 
 alter table public.orders enable row level security;
 revoke all on public.orders from anon, authenticated;
+grant select, insert, update, delete on public.orders to service_role;
 
 create table if not exists public.product_pricing (
   product_id text primary key,
@@ -34,6 +35,7 @@ create table if not exists public.product_pricing (
 
 alter table public.product_pricing enable row level security;
 revoke all on public.product_pricing from anon, authenticated;
+grant select, insert, update, delete on public.product_pricing to service_role;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('payment-receipts', 'payment-receipts', false, 10485760, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])

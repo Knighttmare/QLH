@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useStore } from './StoreProvider'
 import { cartSubtotal, whatsappOrderUrl, type CartLine } from '@/utils/cart'
 import { formatNaira } from '@/utils/pricing'
-import { createOrder, initializePaystackCheckout, uploadPaymentReceipt, verifyPaystackOrder } from '@/utils/orders.functions'
+import { createOrder, createPaymentReceiptUpload, initializePaystackCheckout, verifyPaystackOrder } from '@/utils/orders.functions'
 
 type Customer = { name: string; phone: string; email: string; location: string }
 const emptyCustomer: Customer = { name: '', phone: '', email: '', location: '' }
@@ -18,7 +18,6 @@ export function CartDrawer() {
   const [copied, setCopied] = useState(false)
   const subtotal = cartSubtotal(lines)
   const paystackKey = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY as string | undefined
-  const supabaseReady = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
 
   useEffect(() => {
     if (!cartOpen) return
@@ -50,14 +49,33 @@ export function CartDrawer() {
     event.preventDefault()
     if (!lines.length) return
     if (!validCustomer) { toast.error('Please complete your name, phone, email, and delivery location.'); return }
-    if (!supabaseReady) { toast.error('Add the Supabase project settings before accepting orders.'); return }
     setBusy(true)
     try {
       if (method === 'opay') {
         if (!receipt) throw new Error('Upload your OPay receipt to continue.')
-        const form = new FormData()
-        form.append('receipt', receipt)
-        const receiptPath = await uploadPaymentReceipt({ data: form })
+        const upload = await createPaymentReceiptUpload({ data: { contentType: receipt.type, size: receipt.size } })
+        let uploaded: Response
+        try {
+          uploaded = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': receipt.type }, body: receipt })
+        } catch {
+          throw new Error('Could not connect to Supabase Storage to upload the receipt. Check your internet connection and Supabase project URL, then try again.')
+        }
+        if (!uploaded.ok) {
+          let detail = ''
+          try {
+            const body = await uploaded.text()
+            try {
+              const payload = JSON.parse(body) as { message?: string; error?: string; error_description?: string }
+              detail = payload.message || payload.error_description || payload.error || ''
+            } catch {
+              detail = body.replace(/\s+/g, ' ').slice(0, 180)
+            }
+          } catch {
+            // Use the HTTP status if Storage does not return JSON.
+          }
+          throw new Error(`Receipt upload failed (HTTP ${uploaded.status}${detail ? `: ${detail}` : ''}). Check the payment-receipts bucket setup and try again.`)
+        }
+        const receiptPath = upload.path
         const result = await createOrder({ data: input('OPay bank transfer', receiptPath) })
         await completeOrder(result.ref)
       } else {

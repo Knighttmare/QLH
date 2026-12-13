@@ -1,6 +1,7 @@
 import { products, getProduct } from '@/data/products'
 import type { ProductColorPrice, ProductPricingRecord } from './pricing'
 import { verifyAdminPin } from './admin-auth.server'
+import { fetchSupabase, getSupabaseServerConfig, supabaseAuthHeaders, supabaseResponseError } from './supabase.server'
 
 type PricingRow = {
   product_id: string
@@ -11,22 +12,10 @@ type PricingRow = {
   updated_at: string | null
 }
 
-function config() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) throw new Error('Product pricing storage is not configured. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on the server.')
-  return { url: url.replace(/\/$/, ''), key }
-}
-
-function requestHeaders(extra: Record<string, string> = {}) {
-  const { key } = config()
-  return { apikey: key, Authorization: `Bearer ${key}`, ...extra }
-}
-
 async function fetchRows() {
-  const { url } = config()
-  const response = await fetch(`${url}/rest/v1/product_pricing?select=product_id,is_hair,base_price_10_inch,unit_price,colors,updated_at`, { headers: requestHeaders() })
-  if (!response.ok) throw new Error(`Could not read product_pricing (${response.status}). Run the product pricing SQL from supabase/schema.sql.`)
+  const { url, serviceRoleKey } = getSupabaseServerConfig()
+  const response = await fetchSupabase(`${url}/rest/v1/product_pricing?select=product_id,is_hair,base_price_10_inch,unit_price,colors,updated_at`, { headers: supabaseAuthHeaders(serviceRoleKey) }, 'reading product pricing')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not read product pricing. Confirm the product_pricing table exists and run the SQL in supabase/schema.sql')
   return await response.json() as PricingRow[]
 }
 
@@ -111,10 +100,10 @@ export async function saveAdminProductPricing(pin: string, input: {
   }
   if (new Set(normalizedColors.map((color) => color.name.toLocaleLowerCase())).size !== normalizedColors.length) throw new Error('Each color name must be unique for this product.')
 
-  const { url } = config()
-  const response = await fetch(`${url}/rest/v1/product_pricing?on_conflict=product_id`, {
+  const { url, serviceRoleKey } = getSupabaseServerConfig()
+  const response = await fetchSupabase(`${url}/rest/v1/product_pricing?on_conflict=product_id`, {
     method: 'POST',
-    headers: requestHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' }),
+    headers: supabaseAuthHeaders(serviceRoleKey, { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' }),
     body: JSON.stringify({
       product_id: product.id,
       is_hair: isHair,
@@ -123,8 +112,8 @@ export async function saveAdminProductPricing(pin: string, input: {
       colors: normalizedColors,
       updated_at: new Date().toISOString(),
     }),
-  })
-  if (!response.ok) throw new Error(`Could not save pricing (${response.status}). Check the product_pricing table and Supabase server settings.`)
+  }, 'saving product pricing')
+  if (!response.ok) throw await supabaseResponseError(response, 'Could not save product pricing. Confirm the product_pricing table and service role grants are set up')
   const rows = await response.json() as PricingRow[]
   return recordFromRow(product, rows[0])
 }

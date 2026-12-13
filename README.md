@@ -46,7 +46,23 @@ Example: `/?hair=deep-wave&length=24&closure=full-frontal`. Fixed-price products
 
 ## Supabase setup
 
-Apply the schema in `supabase/schema.sql` and create a private `payment-receipts` storage bucket. The schema now includes the protected `product_pricing` table used by Products & Pricing in `/admin`. Add the service role key only to server-side environment variables. Set Paystack's webhook URL to `/api/paystack-webhook` so successful bank transfer and USSD payments can update order status after checkout.
+Apply the complete schema in `supabase/schema.sql`. It creates the private `payment-receipts` bucket (10 MB file cap and JPG, PNG, WebP, or PDF MIME types), the protected `product_pricing` table, and the required `service_role` table grants. Receipt bytes go from the browser directly to Supabase Storage using a short-lived, path-specific signed upload URL created by the server; the service role key never reaches browser code. Set Paystack's webhook URL to `/api/paystack-webhook` so successful bank transfer and USSD payments can update order status after checkout.
+
+### Receipt uploads and deployment environment
+
+Add these variables in Vercel under **Project Settings → Environment Variables**, for each environment where you want the feature enabled (Production, Preview, and/or Development), then redeploy:
+
+| Variable | Required for | Notes |
+| --- | --- | --- |
+| `SUPABASE_URL` | Orders, receipts, tracking, and admin pricing | Project URL, such as `https://your-project.supabase.co`. Preferred server-side name. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Orders, signed receipt uploads, and admin pricing | Secret server-side key. Never prefix it with `VITE_` or expose it to browser code. |
+| `ADMIN_PIN` | `/admin` access and admin order/pricing actions | Choose a private PIN and keep it server-side. Customer checkout and receipt upload do not require the admin PIN. |
+
+`VITE_SUPABASE_URL` is supported only as a backward-compatible fallback if `SUPABASE_URL` is unset. Set `SUPABASE_URL` in Vercel going forward. The browser does not need `VITE_SUPABASE_PUBLISHABLE_KEY` for checkout, receipt upload, order storage, or admin pricing. This repo does not use another service-role environment variable name; use exactly `SUPABASE_SERVICE_ROLE_KEY`.
+
+Run `supabase/schema.sql` in the Supabase SQL Editor once (or rerun it safely after code updates). It keeps the bucket private and configures its file-size limit and allowed MIME types. The schema grants `service_role` read/write access to `orders` and `product_pricing`, while denying `anon` and `authenticated` table access. Signed receipt uploads do not need a public bucket or public Storage policy. The admin creates time-limited signed download links when staff view receipts.
+
+Receipts are limited to 10 MB. The file is uploaded directly from the browser to Supabase Storage after the server creates a signed URL, so receipt bytes do not pass through a Vercel Function request body. If an upload reports a bucket or access error, confirm the bucket ID is exactly `payment-receipts`, it is private, its size limit is at least 10 MB, and its allowed MIME types include JPG/JPEG, PNG, WebP, and PDF.
 
 ### Product pricing manager
 
