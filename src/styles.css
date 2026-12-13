@@ -239,6 +239,7 @@ img { display: block; max-width: 100%; }
 .checkout-fields { display:grid; grid-template-columns:1fr 1fr; gap:11px; }
 .checkout-fields label,.admin-login label { display:flex; flex-direction:column; gap:5px; color:#635963; font-size:10px; }
 .checkout-fields input,.admin-login input { width:100%; min-width:0; border:1px solid #e4dce3; border-radius:5px; padding:10px; background:#fff; outline-color:var(--gold); color:#302832; font-size:11px; }
+.delivery-location-help { color:#827985; font-size:9px; font-weight:400; line-height:1.45; }
 .full-field { grid-column:1/-1; }
 .payment-eyebrow { display:block; margin:20px 0 8px; }
 .payment-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
