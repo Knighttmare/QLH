@@ -86,6 +86,8 @@ If using Paystack webhooks, configure the endpoint as `https://<your-store-domai
 
 The `/admin` Products & Pricing section can create catalog entries and edit product descriptions, sections, stock, base price, lengths, closures, and per-product colors. Product-card and try-on photos come from the real main image or the photo assigned to the selected color; no automatic color tinting is applied. Photo uploads are resized and compressed in the browser to WebP under 150 KB, then validated and stored in the public-read-only Supabase `qlh-product-images` bucket. The full `supabase/schema.sql` must be applied for product creation and image uploads. Only server functions with a valid `ADMIN_PIN` can write catalog/pricing rows or upload image bytes.
 
+The try-on opens full screen and uses MediaPipe face landmarks and hair segmentation in the shopper's browser. Its WASM and model files are fetched on demand from jsDelivr, Google Storage, and Hugging Face; this does not call a paid inference API. Customer photos remain in browser memory and are never sent to the server. Non-transparent catalog photos are segmented into a hair cutout with a mannequin face opening; because model segmentation varies with the source photo, admins can upload an optional transparent WebP/PNG cutout for a product or individual color in `/admin`. A color-specific cutout takes precedence, then the product cutout; otherwise the selected color photo is segmented automatically.
+
 In Supabase SQL Editor, run the new table statement from `supabase/schema.sql`:
 
 ```sql

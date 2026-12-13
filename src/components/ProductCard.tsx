@@ -63,7 +63,7 @@ export function ProductCard({ product, initialLength, initialClosure, autoScroll
       {!configurableHair && <div className="product-options fixed-color"><label>Color<select value={color} onChange={(event) => setColor(event.target.value)}>{availableColors.length ? availableColors.map((value) => <option key={value} value={value}>{value}</option>) : <option value="">Unavailable</option>}</select></label>{isHairProduct(product) && <span>Vendor confirms other shades</span>}</div>}
       {isHairProduct(product) && <p className="color-confirm">Selected shade: <i style={{ background: selectedColor?.tint }} /> {color}. Final shade is confirmed with the vendor.</p>}
       <div className="product-buy-row"><div className="product-price"><small>ITEM PRICE</small><strong>{formatNaira(price)}</strong></div><button className="add-button" onClick={addToBag} disabled={!availableColors.length || product.inStock === false}><ShoppingBag size={16} /><span>{product.inStock === false ? 'Sold out' : 'Add to bag'}</span><ArrowUpRight size={15} /></button></div>
-      {tryOn && <TryOnModal product={{ ...product, image: product.colorPhotos?.[color] || product.image }} length={length} color={color} onClose={() => setTryOn(false)} />}
+      {tryOn && <TryOnModal product={product} length={length} color={color} price={price} onAddToBag={() => { addToBag(); setTryOn(false) }} onClose={() => setTryOn(false)} />}
     </div>
   </article>
 }

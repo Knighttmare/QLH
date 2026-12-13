@@ -11,6 +11,8 @@ export type Product = {
   defaultColor?: string
   colorPhotos?: Record<string, string>
   colorPhotoDimensions?: Record<string, { width: number; height: number }>
+  tryOnCutoutImage?: string
+  colorTryOnCutouts?: Record<string, string>
   inStock?: boolean
   isHair?: boolean
   basePrice: number

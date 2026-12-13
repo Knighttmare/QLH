@@ -450,6 +450,56 @@ img { display: block; max-width: 100%; }
 .pricing-main-photo>img { width:64px; height:78px; object-fit:cover; border-radius:4px; background:#f2edf2; }
 .pricing-main-photo>div { display:flex; min-width:0; flex-direction:column; align-items:flex-start; gap:5px; }
 .pricing-main-photo small { max-width:600px; overflow:hidden; color:#8a808a; font-size:8px; text-overflow:ellipsis; white-space:nowrap; }
+.pricing-cutout-upload { padding-left:12px; border-left:1px solid var(--border); }
+.pricing-cutout-upload b { color:var(--ink); font-size:9px; }
+.pricing-cutout-upload b small { display:block; max-width:220px; margin-top:3px; white-space:normal; }
+.pricing-color-photo { flex-wrap:wrap; }
+.tryon-fullscreen-backdrop { position:fixed; inset:0; z-index:120; width:100vw; height:100dvh; max-height:100dvh; padding:0; align-items:stretch; overflow:hidden; background:rgb(24 16 27 / 82%); backdrop-filter:blur(4px); }
+.tryon-fullscreen { position:relative; width:100%; height:100%; max-height:100dvh; border-radius:0; display:flex; flex-direction:column; overflow:hidden; background:var(--background); }
+.tryon-fullscreen .tryon-head { padding:calc(16px + env(safe-area-inset-top)) clamp(16px,4vw,50px) 14px; }
+.tryon-fullscreen .tryon-head h2 { font-size:clamp(26px,3vw,38px); }
+.tryon-selected-summary { margin:5px 0 0; color:#716675; font-size:12px; }
+.tryon-selected-summary span { padding-inline:4px; color:var(--gold-deep); }
+.tryon-fullscreen-content { width:min(1260px,100%); flex:1; min-height:0; margin:auto; padding:20px clamp(16px,4vw,50px) calc(20px + env(safe-area-inset-bottom)); grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr); gap:clamp(20px,4vw,56px); align-items:center; overflow:auto; }
+.tryon-fullscreen .tryon-stage-wrap { display:flex; flex-direction:column; align-items:stretch; gap:10px; }
+.tryon-fullscreen .tryon-stage { width:100%; height:min(67dvh,760px); max-height:67dvh; aspect-ratio:auto; border:1px solid #eadfe8; background:#f2eee9; }
+.tryon-fullscreen .tryon-face { object-fit:contain; }
+.tryon-fullscreen .tryon-hair { position:absolute; height:auto; max-width:none; object-fit:contain; mix-blend-mode:normal; pointer-events:none; transform-origin:50% 50%; }
+.tryon-add-button { width:100%; min-height:48px; display:flex; justify-content:space-between; gap:18px; padding:12px 17px; }
+.tryon-add-button b { font-size:14px; }
+.tryon-fullscreen .tryon-upload-actions { margin-top:0; }
+.tryon-fullscreen .tryon-controls { align-self:stretch; padding:12px 0; }
+.tryon-fullscreen .tryon-controls h3 { margin-top:8px; }
+.tryon-modal-price { color:var(--ink); font:500 27px var(--font-display); margin:12px 0 20px; }
+.tryon-adjustments { display:grid; gap:4px; }
+.tryon-fullscreen .control-label { margin-top:12px; }
+.tryon-fullscreen .control-label input { min-height:26px; margin-top:7px; }
+.tryon-fullscreen .reset-button { margin-top:12px; padding:10px 0; font-size:11px; }
+.tryon-fullscreen .reset-button:disabled { opacity:.5; cursor:wait; }
+.tryon-status { min-height:32px; margin:5px 0 0; color:var(--purple); font-size:11px; line-height:1.5; }
+.tryon-processing { position:absolute; z-index:4; top:12px; right:12px; display:flex; align-items:center; gap:7px; padding:8px 10px; border-radius:30px; background:#fff; color:var(--purple); box-shadow:0 3px 12px #24152a20; font-size:10px; }
+@media (max-width:760px) {
+  .tryon-fullscreen .tryon-head { padding:calc(10px + env(safe-area-inset-top)) 14px 10px; }
+  .tryon-fullscreen .tryon-head h2 { font-size:25px; }
+  .tryon-selected-summary { max-width:calc(100vw - 90px); font-size:10px; line-height:1.4; }
+  .tryon-fullscreen-content { display:flex; flex-direction:column; align-items:stretch; gap:10px; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .tryon-fullscreen .tryon-stage { width:100%; height:min(43dvh,430px); max-height:43dvh; min-height:210px; aspect-ratio:auto; }
+  .tryon-fullscreen .tryon-upload-actions { flex-direction:row; gap:8px; }
+  .tryon-fullscreen .tryon-upload-actions .button { flex:1; min-height:42px; padding:8px; font-size:10px; }
+  .tryon-fullscreen .tryon-add-button { min-height:46px; }
+  .tryon-fullscreen .tryon-controls { padding:6px 3px 14px; }
+  .tryon-fullscreen .tryon-controls h3 { font-size:23px; }
+  .tryon-modal-price { display:none; }
+  .tryon-fullscreen .tryon-adjustments { grid-template-columns:1fr 1fr; column-gap:16px; }
+  .tryon-fullscreen .control-label { margin-top:7px; font-size:10px; }
+  .tryon-fullscreen .control-label input { margin-top:5px; }
+  .tryon-fullscreen .tryon-note { margin-top:8px; }
+}
+@media (max-width:430px) {
+  .tryon-fullscreen .tryon-stage { height:min(39dvh,360px); max-height:39dvh; }
+  .tryon-fullscreen .tryon-upload-actions .button { gap:4px; font-size:9px; }
+  .tryon-fullscreen .tryon-adjustments { column-gap:10px; }
+}
 .pricing-upload-button { position:relative; display:inline-flex; align-items:center; gap:5px; border:1px solid #e1d5e3; border-radius:5px; padding:7px 8px; color:var(--purple); background:#fff; font-size:9px; cursor:pointer; }
 .pricing-upload-button input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .pricing-price-field label,.pricing-color-row label { display:flex; flex-direction:column; gap:5px; color:#726774; font-size:9px; }

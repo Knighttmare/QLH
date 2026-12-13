@@ -13,7 +13,7 @@ const lengthsDefault = Array.from({ length: 36 }, (_, index) => index + 5)
 
 function numberValue(value: string) { return Number.isFinite(Number(value)) ? Math.max(0, Math.round(Number(value))) : 0 }
 function blankProduct(): AdminProduct {
-  return { id: '', title: '', category: 'Wigs', description: '', image: '', imageWidth: 600, imageHeight: 900, basePrice: 100000, fixedPrice: false, isHair: true, inStock: true, lengths: lengthsDefault, closures: ['2x6', '5x5', '6x6', 'Full Frontal'], defaultColor: 'Black', colorPhotos: {}, productId: '', basePrice10Inch: 100000, unitPrice: null, colors: [{ name: 'Black', enabled: true, extraPricePer10Inch: 0 }], updatedAt: null }
+  return { id: '', title: '', category: 'Wigs', description: '', image: '', imageWidth: 600, imageHeight: 900, basePrice: 100000, fixedPrice: false, isHair: true, inStock: true, lengths: lengthsDefault, closures: ['2x6', '5x5', '6x6', 'Full Frontal'], defaultColor: 'Black', colorPhotos: {}, tryOnCutoutImage: '', colorTryOnCutouts: {}, productId: '', basePrice10Inch: 100000, unitPrice: null, colors: [{ name: 'Black', enabled: true, extraPricePer10Inch: 0 }], updatedAt: null }
 }
 
 async function compressImage(file: File) {
@@ -81,10 +81,12 @@ export function AdminPricingManager({ pin }: { pin: string }) {
     colorPrices[index] = { ...colorPrices[index], ...patch }
     const colorPhotos = { ...(product.colorPhotos ?? {}) }
     const colorPhotoDimensions = { ...(product.colorPhotoDimensions ?? {}) }
+    const colorTryOnCutouts = { ...(product.colorTryOnCutouts ?? {}) }
     const oldName = product.colors[index].name
     if (patch.name !== undefined && oldName !== patch.name && colorPhotos[oldName]) { colorPhotos[patch.name] = colorPhotos[oldName]; delete colorPhotos[oldName] }
     if (patch.name !== undefined && oldName !== patch.name && colorPhotoDimensions[oldName]) { colorPhotoDimensions[patch.name] = colorPhotoDimensions[oldName]; delete colorPhotoDimensions[oldName] }
-    change(product.id, { colors: colorPrices, colorPhotos, colorPhotoDimensions, defaultColor: product.defaultColor === oldName && patch.name ? patch.name : product.defaultColor, productId: product.id })
+    if (patch.name !== undefined && oldName !== patch.name && colorTryOnCutouts[oldName]) { colorTryOnCutouts[patch.name] = colorTryOnCutouts[oldName]; delete colorTryOnCutouts[oldName] }
+    change(product.id, { colors: colorPrices, colorPhotos, colorPhotoDimensions, colorTryOnCutouts, defaultColor: product.defaultColor === oldName && patch.name ? patch.name : product.defaultColor, productId: product.id })
   }
 
   function addColor(product: AdminProduct) {
@@ -94,20 +96,22 @@ export function AdminPricingManager({ pin }: { pin: string }) {
   function removeColor(product: AdminProduct, index: number) {
     const next = product.colors.filter((_, itemIndex) => itemIndex !== index)
     const validNames = new Set(next.map((color) => color.name))
-    change(product.id, { colors: next, colorPhotos: Object.fromEntries(Object.entries(product.colorPhotos ?? {}).filter(([name]) => validNames.has(name))), colorPhotoDimensions: Object.fromEntries(Object.entries(product.colorPhotoDimensions ?? {}).filter(([name]) => validNames.has(name))) })
+    change(product.id, { colors: next, colorPhotos: Object.fromEntries(Object.entries(product.colorPhotos ?? {}).filter(([name]) => validNames.has(name))), colorPhotoDimensions: Object.fromEntries(Object.entries(product.colorPhotoDimensions ?? {}).filter(([name]) => validNames.has(name))), colorTryOnCutouts: Object.fromEntries(Object.entries(product.colorTryOnCutouts ?? {}).filter(([name]) => validNames.has(name))) })
   }
 
-  async function uploadPhoto(product: AdminProduct, file: File | undefined, colorName?: string) {
+  async function uploadPhoto(product: AdminProduct, file: File | undefined, colorName?: string, kind: 'photo' | 'cutout' = 'photo') {
     if (!file) return
-    const key = `${product.id}:${colorName ?? 'main'}`
+    const key = `${product.id}:${colorName ?? 'main'}:${kind}`
     setUploadingKey(key)
     try {
       const compressed = await compressImage(file)
-      const uploadName = slugifyProductName(`${product.id}-${colorName ?? 'main'}`) || 'product-image'
+      const uploadName = slugifyProductName(`${product.id}-${colorName ?? 'main'}-${kind}`) || 'product-image'
       const uploaded = await adminUploadProductImage({ data: { pin, name: uploadName, base64: compressed.base64 } })
       const updated: AdminProduct = colorName
-        ? { ...product, colorPhotos: { ...(product.colorPhotos ?? {}), [colorName]: uploaded.url }, colorPhotoDimensions: { ...(product.colorPhotoDimensions ?? {}), [colorName]: { width: compressed.width, height: compressed.height } } }
-        : { ...product, image: uploaded.url, imageWidth: compressed.width, imageHeight: compressed.height }
+        ? kind === 'cutout'
+          ? { ...product, colorTryOnCutouts: { ...(product.colorTryOnCutouts ?? {}), [colorName]: uploaded.url } }
+          : { ...product, colorPhotos: { ...(product.colorPhotos ?? {}), [colorName]: uploaded.url }, colorPhotoDimensions: { ...(product.colorPhotoDimensions ?? {}), [colorName]: { width: compressed.width, height: compressed.height } } }
+        : kind === 'cutout' ? { ...product, tryOnCutoutImage: uploaded.url } : { ...product, image: uploaded.url, imageWidth: compressed.width, imageHeight: compressed.height }
       change(product.id, updated)
       await adminSaveProduct({ data: { pin, product: toProduct(updated) } })
       await refreshCatalog()
@@ -144,7 +148,7 @@ export function AdminPricingManager({ pin }: { pin: string }) {
         {product.isHair && <label>Default selected color<select value={product.defaultColor ?? product.colors[0]?.name ?? ''} onChange={(event) => change(product.id, { defaultColor: event.target.value })}>{product.colors.filter((color) => color.enabled).map((color) => <option key={color.name}>{color.name}</option>)}</select></label>}
         <label className="pricing-description-field">Description<textarea value={product.description} maxLength={500} onChange={(event) => change(product.id, { description: event.target.value })} /></label>
       </div>
-      <div className="pricing-main-photo"><img src={product.image || '/images/qlh-logo-cropped.jpg'} alt={`${product.title} main`} width={90} height={110} /><div><b>Main product photo</b><small>{product.image || 'Upload a photo to create this product.'}</small><label className="pricing-upload-button"><ImagePlus size={15} /> {uploadingKey === `${product.id}:main` ? 'Compressing/uploading…' : 'Replace Photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingKey !== null} onChange={(event) => void uploadPhoto(product, event.target.files?.[0])} /></label></div></div>
+      <div className="pricing-main-photo"><img src={product.image || '/images/qlh-logo-cropped.jpg'} alt={`${product.title} main`} width={90} height={110} /><div><b>Main product photo</b><small>{product.image || 'Upload a photo to create this product.'}</small><label className="pricing-upload-button"><ImagePlus size={15} /> {uploadingKey === `${product.id}:main:photo` ? 'Compressing/uploading…' : 'Replace Photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingKey !== null} onChange={(event) => void uploadPhoto(product, event.target.files?.[0])} /></label></div><div className="pricing-cutout-upload"><b>Try-on cutout photo <small>(optional transparent wig PNG)</small></b><label className="pricing-upload-button"><ImagePlus size={14} /> {uploadingKey === `${product.id}:main:cutout` ? 'Uploading…' : product.tryOnCutoutImage ? 'Replace cutout' : 'Add cutout'}<input type="file" accept="image/png,image/webp" disabled={uploadingKey !== null} onChange={(event) => void uploadPhoto(product, event.target.files?.[0], undefined, 'cutout')} /></label></div></div>
       <div className="pricing-price-field"><label>{product.isHair && !product.fixedPrice ? 'Base price at 10 inches (NGN)' : 'Single item price (NGN)'}<input type="number" min="1" step="1000" value={product.isHair && !product.fixedPrice ? product.basePrice10Inch ?? product.basePrice : product.unitPrice ?? product.basePrice} onChange={(event) => change(product.id, product.isHair && !product.fixedPrice ? { basePrice: numberValue(event.target.value), basePrice10Inch: numberValue(event.target.value) } : { basePrice: numberValue(event.target.value), unitPrice: numberValue(event.target.value) })} /></label>
         <label className="pricing-color-toggle"><input type="checkbox" checked={product.isHair} onChange={(event) => change(product.id, { isHair: event.target.checked })} /> Length-priced hair</label>
         {product.isHair && <label className="pricing-color-toggle"><input type="checkbox" checked={product.fixedPrice} onChange={(event) => change(product.id, { fixedPrice: event.target.checked })} /> Flat price (ignore length)</label>}
@@ -155,7 +159,7 @@ export function AdminPricingManager({ pin }: { pin: string }) {
           <label className="pricing-color-name">Color name<input value={color.name} onChange={(event) => updateColor(product, index, { name: event.target.value })} placeholder="e.g. Natural Black, Piano, Two-toned" /></label>
           <label className="pricing-color-fee">Extra per 10 inches (NGN)<input type="number" min="0" step="1000" value={color.extraPricePer10Inch} onChange={(event) => updateColor(product, index, { extraPricePer10Inch: numberValue(event.target.value) })} /></label>
           <label className="pricing-color-toggle"><input type="checkbox" checked={color.enabled} onChange={(event) => updateColor(product, index, { enabled: event.target.checked })} /> Available</label>
-          <div className="pricing-color-photo">{product.colorPhotos?.[color.name] && <img src={product.colorPhotos[color.name]} alt={`${color.name} ${product.title}`} width={52} height={64} />}<label className="pricing-upload-button"><ImagePlus size={14} />{uploadingKey === `${product.id}:${color.name}` ? 'Uploading…' : product.colorPhotos?.[color.name] ? 'Replace Photo' : 'Add Photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingKey !== null || !color.name.trim()} onChange={(event) => void uploadPhoto(product, event.target.files?.[0], color.name)} /></label></div>
+          <div className="pricing-color-photo">{product.colorPhotos?.[color.name] && <img src={product.colorPhotos[color.name]} alt={`${color.name} ${product.title}`} width={52} height={64} />}<label className="pricing-upload-button"><ImagePlus size={14} />{uploadingKey === `${product.id}:${color.name}:photo` ? 'Uploading…' : product.colorPhotos?.[color.name] ? 'Replace Photo' : 'Add Photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingKey !== null || !color.name.trim()} onChange={(event) => void uploadPhoto(product, event.target.files?.[0], color.name)} /></label><label className="pricing-upload-button"><ImagePlus size={14} />{uploadingKey === `${product.id}:${color.name}:cutout` ? 'Uploading…' : product.colorTryOnCutouts?.[color.name] ? 'Replace cutout' : 'Try-on cutout'}<input type="file" accept="image/png,image/webp" disabled={uploadingKey !== null || !color.name.trim()} onChange={(event) => void uploadPhoto(product, event.target.files?.[0], color.name, 'cutout')} /></label></div>
           <button type="button" className="pricing-remove-color" aria-label={`Remove ${color.name || 'color'} option`} onClick={() => removeColor(product, index)}><Trash2 size={15} /></button>
         </div>)}
       </div>
@@ -167,5 +171,5 @@ export function AdminPricingManager({ pin }: { pin: string }) {
 
 function toProduct(product: AdminProduct): Product {
   const names = (product.colors ?? []).map((color) => color.name).filter(Boolean)
-  return { id: product.id || slugifyProductName(product.title), title: product.title.trim(), category: product.category, description: product.description.trim(), image: product.image, imageWidth: product.imageWidth || 600, imageHeight: product.imageHeight || 900, basePrice: product.isHair && !product.fixedPrice ? product.basePrice10Inch ?? product.basePrice : product.unitPrice ?? product.basePrice, fixedPrice: product.fixedPrice, isHair: product.isHair, inStock: product.inStock !== false, featured: product.featured, ...(product.badge ? { badge: product.badge } : {}), ...(product.isHair ? { lengths: product.lengths ?? lengthsDefault, closures: product.closures ?? [] } : {}), colors: names, defaultColor: product.defaultColor && names.includes(product.defaultColor) ? product.defaultColor : names[0], colorPhotos: Object.fromEntries(Object.entries(product.colorPhotos ?? {}).filter(([name]) => names.includes(name))), colorPhotoDimensions: Object.fromEntries(Object.entries(product.colorPhotoDimensions ?? {}).filter(([name]) => names.includes(name))) }
+  return { id: product.id || slugifyProductName(product.title), title: product.title.trim(), category: product.category, description: product.description.trim(), image: product.image, imageWidth: product.imageWidth || 600, imageHeight: product.imageHeight || 900, basePrice: product.isHair && !product.fixedPrice ? product.basePrice10Inch ?? product.basePrice : product.unitPrice ?? product.basePrice, fixedPrice: product.fixedPrice, isHair: product.isHair, inStock: product.inStock !== false, featured: product.featured, ...(product.badge ? { badge: product.badge } : {}), ...(product.isHair ? { lengths: product.lengths ?? lengthsDefault, closures: product.closures ?? [] } : {}), colors: names, defaultColor: product.defaultColor && names.includes(product.defaultColor) ? product.defaultColor : names[0], colorPhotos: Object.fromEntries(Object.entries(product.colorPhotos ?? {}).filter(([name]) => names.includes(name))), colorPhotoDimensions: Object.fromEntries(Object.entries(product.colorPhotoDimensions ?? {}).filter(([name]) => names.includes(name))), ...(product.tryOnCutoutImage ? { tryOnCutoutImage: product.tryOnCutoutImage } : {}), colorTryOnCutouts: Object.fromEntries(Object.entries(product.colorTryOnCutouts ?? {}).filter(([name]) => names.includes(name))) }
 }

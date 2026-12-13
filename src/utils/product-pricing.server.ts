@@ -56,6 +56,9 @@ export async function saveAdminProduct(pin: string, product: Product) {
   if (typeof product.image !== 'string' || !imageAllowed(product.image)) throw new Error('Use an existing QLH image or upload a product photo.')
   const colorPhotos = product.colorPhotos && typeof product.colorPhotos === 'object' ? product.colorPhotos : {}
   if (Object.entries(colorPhotos).some(([name, image]) => !colors.includes(name) || typeof image !== 'string' || !imageAllowed(image))) throw new Error('A color photo is invalid or does not match an available color.')
+  const colorTryOnCutouts = product.colorTryOnCutouts && typeof product.colorTryOnCutouts === 'object' ? product.colorTryOnCutouts : {}
+  if (product.tryOnCutoutImage !== undefined && (typeof product.tryOnCutoutImage !== 'string' || !imageAllowed(product.tryOnCutoutImage))) throw new Error('The product try-on cutout photo is invalid.')
+  if (Object.entries(colorTryOnCutouts).some(([name, image]) => !colors.includes(name) || typeof image !== 'string' || !imageAllowed(image))) throw new Error('A color try-on cutout is invalid or does not match an available color.')
   const normalizedProduct: Product = {
     id: product.id,
     title,
@@ -74,6 +77,8 @@ export async function saveAdminProduct(pin: string, product: Product) {
     colors,
     ...(typeof product.defaultColor === 'string' && colors.includes(product.defaultColor) ? { defaultColor: product.defaultColor } : {}),
     colorPhotos: Object.fromEntries(Object.entries(colorPhotos)),
+    ...(product.tryOnCutoutImage ? { tryOnCutoutImage: product.tryOnCutoutImage } : {}),
+    colorTryOnCutouts: Object.fromEntries(Object.entries(colorTryOnCutouts)),
     colorPhotoDimensions: Object.fromEntries(Object.entries(product.colorPhotoDimensions ?? {}).filter(([name, dimensions]) => colors.includes(name) && dimensions && Number.isInteger(dimensions.width) && Number.isInteger(dimensions.height)).map(([name, dimensions]) => [name, { width: Math.min(dimensions.width, 2400), height: Math.min(dimensions.height, 3000) }])),
   }
   const response = await fetchSupabase(`${url}/rest/v1/product_catalog?on_conflict=product_id`, {
