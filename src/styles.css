@@ -465,6 +465,7 @@ img { display: block; max-width: 100%; }
 .tryon-fullscreen .tryon-stage { width:100%; height:min(67dvh,760px); max-height:67dvh; aspect-ratio:auto; border:1px solid #eadfe8; background:#f2eee9; }
 .tryon-fullscreen .tryon-face { object-fit:contain; }
 .tryon-fullscreen .tryon-hair { position:absolute; height:auto; max-width:none; object-fit:contain; mix-blend-mode:normal; pointer-events:none; transform-origin:50% 50%; }
+.tryon-fullscreen .tryon-hair { transition:left .28s ease,top .28s ease,width .28s ease,transform .28s ease; }
 .tryon-add-button { width:100%; min-height:48px; display:flex; justify-content:space-between; gap:18px; padding:12px 17px; }
 .tryon-add-button b { font-size:14px; }
 .tryon-fullscreen .tryon-upload-actions { margin-top:0; }

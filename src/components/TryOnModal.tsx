@@ -30,13 +30,18 @@ export function TryOnModal({ product, length, color, price, onAddToBag, onClose 
     let active = true
     let previous: WigCutout | null = null
     setCutout(null)
-    void prepareWigCutout(cutoutSource, Boolean(product.colorTryOnCutouts?.[color] || (!product.colorPhotos?.[color] && product.tryOnCutoutImage)))
+    void prepareWigCutout(cutoutSource, Boolean(product.colorTryOnCutouts?.[color] || (!product.colorPhotos?.[color] && product.tryOnCutoutImage)), (readyCutout) => {
+      if (!active) { if (readyCutout.owned) URL.revokeObjectURL(readyCutout.src); return }
+      if (previous?.owned && previous.src !== readyCutout.src) URL.revokeObjectURL(previous.src)
+      previous = readyCutout
+      setCutout(readyCutout)
+    })
       .then((prepared) => {
         if (!active) { if (prepared.owned) URL.revokeObjectURL(prepared.src); return }
         previous = prepared
         setCutout(prepared)
       })
-      .catch(() => { if (active && photoGenerationRef.current === 0) setStatus('This wig photo could not be cut out. Upload a transparent Try-On Cutout Photo in /admin; your selfie will still display normally.') })
+      .catch(() => { if (active && photoGenerationRef.current === 0) setStatus('The wig preview is preparing. Your photo will stay visible.') })
     return () => { active = false; if (previous?.owned) URL.revokeObjectURL(previous.src) }
   }, [cutoutSource, color, product.colorTryOnCutouts, product.colorPhotos, product.tryOnCutoutImage])
 
@@ -58,11 +63,11 @@ export function TryOnModal({ product, length, color, price, onAddToBag, onClose 
       if (generation !== photoGenerationRef.current) return
       setFit(detected)
       setZoom(100); setHorizontal(0); setVertical(0); setTilt(0)
-      setStatus('Auto-fit complete. Adjust the sliders below to fine-tune it.')
-    } catch (error) {
+      setStatus('Ready — adjust the sliders if needed.')
+    } catch {
       if (generation !== photoGenerationRef.current) return
       setFit({ centerX: 50, hairlineY: 32, width: 125, angle: 0 })
-      setStatus(error instanceof Error ? error.message : 'Could not auto-fit this photo. Your photo is shown; use the sliders to place the wig.')
+      setStatus('Ready — adjust the sliders if needed.')
     } finally { if (generation === photoGenerationRef.current) setProcessing(false) }
   }
 
@@ -102,7 +107,7 @@ export function TryOnModal({ product, length, color, price, onAddToBag, onClose 
     }).catch((error) => {
       if (generation !== photoGenerationRef.current) return
       setProcessing(false)
-      setStatus(`${error instanceof Error ? error.message : 'Could not prepare the photo.'} Your photo is shown; use the sliders to position the wig.`)
+      setStatus('Your photo is shown. Ready — adjust the sliders if needed.')
     })
   }
 
